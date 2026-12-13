@@ -1,0 +1,348 @@
+// SprintShift test suite: runs the app's own JavaScript (extracted from sprintshift.html)
+// in a sandbox with a minimal DOM stub, then checks the parser, Zwift Click gestures and
+// the binary .FIT export (decoded with Garmin's official FIT SDK).
+//
+//   cd tools && npm install && npm test
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import path from 'node:path';
+import vm from 'node:vm';
+import { Decoder, Stream } from '@garmin/fitsdk';
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+const html = readFileSync(path.join(here, '..', 'sprintshift.html'), 'utf8');
+const scripts = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => m[1]);
+let appJs = scripts[scripts.length - 1];
+const HOOK = '  if (document.readyState';
+if (!appJs.includes(HOOK)) throw new Error('Could not find the init hook in sprintshift.html');
+appJs = appJs.replace(HOOK, `  globalThis.__app = { state, handleClickButtons, buildBlocksFromText, recordTelemetryTick, finalizeCurrentLap, buildFitBinary, upsertWorkout, workoutFileName, workoutNameFromFile, buildWorkoutBackup, parseWorkoutBackup, mergeWorkoutBackup, stravaActivityTitle, stravaAuthorizeUrl, parseStravaCallback, stravaScopeOk, stravaDuplicateId, validStravaAppDetails, stravaRideUploaded };\n${HOOK}`);
+
+// --- Sandbox with a tiny DOM stub (every getElementById returns null; the app is null-safe) ---
+let nowMs = 1000;
+const sandbox = {
+  console,
+  document: { readyState: 'loading', addEventListener() {}, getElementById: () => null, visibilityState: 'visible', body: { classList: { contains: () => false } } },
+  navigator: {},
+  performance: { now: () => nowMs },
+  localStorage: { getItem: () => null, setItem() {}, removeItem() {} },
+  setTimeout, clearTimeout, setInterval, clearInterval, URLSearchParams, TextEncoder, DataView, ArrayBuffer, Uint8Array, Math, Date, JSON
+};
+sandbox.window = sandbox;
+sandbox.globalThis = sandbox;
+vm.createContext(sandbox);
+vm.runInContext(appJs, sandbox);
+const app = sandbox.__app;
+const { state } = app;
+
+// --- Tiny test helpers ---
+let failures = 0;
+let passes = 0;
+function check(name, actual, expected) {
+  const ok = JSON.stringify(actual) === JSON.stringify(expected);
+  if (ok) passes++; else failures++;
+  console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${ok ? '' : `\n      got:  ${JSON.stringify(actual)}\n      want: ${JSON.stringify(expected)}`}`);
+}
+const total = (blocks) => blocks.reduce((sum, b) => sum + b.duration, 0);
+const durations = (blocks) => blocks.map((b) => b.duration);
+
+// =========================== Zwift Click gestures ===========================
+function press(plus, minus, dt = 40) { nowMs += dt; app.handleClickButtons(plus, minus); }
+function resetGears(g) { Object.assign(state, { gear: g, savedRecoveryGear: g, inSprintMode: false, plusDown: false, minusDown: false, comboTriggered: false, preShiftSnapshot: null, lastPlusTime: 0, lastMinusTime: 0 }); }
+
+resetGears(8);
+for (let k = 0; k < 3; k++) {
+  press(true, false, 2000); press(true, true, 30); press(false, false, 100);  // + arrives first, then combo
+  press(false, true, 2000); press(true, true, 30); press(false, false, 100);  // - arrives first, then combo
+}
+check('Click: 3 sprint/recovery combos keep recovery gear at 8', [state.gear, state.inSprintMode], [8, false]);
+
+resetGears(8);
+press(true, false, 2000); press(false, false, 60); press(true, true, 100); press(false, false, 100);
+check('Click: deliberate +1 just before a combo is kept', state.savedRecoveryGear, 9);
+
+resetGears(10);
+press(true, false, 2000); press(false, false, 50);
+check('Click: single + shifts 1', state.gear, 11);
+press(true, false, 2000); press(false, false, 50); press(true, false, 100); press(false, false, 50);
+check('Click: double + jumps 5 in total', state.gear, 16);
+press(false, true, 2000); press(false, false, 50); press(false, true, 100); press(false, false, 50);
+check('Click: double - jumps back 5', state.gear, 11);
+
+// =========================== Coach workout parser ===========================
+const FTP = 300;
+const defaultWorkout = `WARM-UP (20 min)
+5 min light spinning
+8 min progressive to Zone 5: gradually increase the effort without sprinting
+2 min easy, to recover from the above
+2 min including 3 x 6-second sprints (one every 30 seconds)
+3 min easy, to recover before starting the main set
+MAIN SET
+3 x 4 minutes at 90% of maximal aerobic power
+Between reps: 6 minutes active rest at RPE 3-4
+COOL-DOWN
+Easy Zone 2 riding for the rest of the hour.`;
+const d = app.buildBlocksFromText(defaultWorkout, FTP);
+check('Default workout fills exactly one hour', total(d), 3600);
+check('Default workout: warm-up sprints 6/30/6/30/6/42', durations(d.slice(3, 9)), [6, 30, 6, 30, 6, 42]);
+check('Default workout: sprints flagged + sprint reference watts', d.filter((b) => b.isSprint).map((b) => b.targetWatts), [840, 840, 840]);
+check('Default workout: ramp block detected', [d[1].isRamp, d[1].duration], [true, 480]);
+check('Default workout: main set reps interleaved with 6 min rest', d.filter((b) => b.section === 'MAIN SET').map((b) => [b.zone, b.duration]),
+  [['hard', 240], ['easy', 360], ['hard', 240], ['easy', 360], ['hard', 240]]);
+check('Default workout: 90% MAP (auto MAP = FTP x 1.15) = 311W', d.find((b) => b.isMainRep).targetWatts, 311);
+
+const sit = app.buildBlocksFromText(`WARM-UP
+10 min easy
+MAIN SET
+6 x 30 sec all-out
+Between reps: 4 min easy
+COOL-DOWN
+10 min easy`, FTP);
+check('SIT: 6 x 30s all-out are sprints with 4 min rest between', sit.filter((b) => b.section === 'MAIN SET').map((b) => b.isSprint ? 's' : 'r').join(''), 'srsrsrsrsrs');
+check('SIT: total duration', total(sit), 600 + 6 * 30 + 5 * 240 + 600);
+
+const erg = app.buildBlocksFromText('MAIN SET\n4 x 8 min at 105% FTP erg\nBetween sets: 4 minutes easy', FTP);
+check('ERG: "erg" steps use ERG with FTP-based watts', erg.filter((b) => b.isErg).map((b) => b.targetWatts), [315, 315, 315, 315]);
+check('ERG: rest between sets interleaved (not ERG)', erg.map((b) => b.isErg), [true, false, true, false, true, false, true]);
+
+const units = app.buildBlocksFromText('10 mins easy\n30 secs hard\n2 x 30s all-out\n1 minute easy', FTP);
+check('Units: mins / secs / 30s / minute', durations(units), [600, 30, 30, 30, 60]);
+
+const misc = app.buildBlocksFromText('MAIN SET\nMaintain 90 rpm for 5 min\n5 min easy without sprinting\n30 sec sprint', FTP);
+check('"Maintain..." is not treated as a MAIN SET header', misc.length, 2);
+check('"without sprinting" is easy, "30 sec sprint" is a sprint', misc.map((b) => [b.zone, !!b.isSprint]), [['easy', false], ['sprint', true]]);
+
+const gaps = app.buildBlocksFromText('3 min with 4 x 10 sec sprints, 20s easy between', FTP);
+check('Nested sprints: "20s easy between" sets the gap, block length kept', [durations(gaps), total(gaps)], [[10, 20, 10, 20, 10, 20, 10, 80], 180]);
+const even = app.buildBlocksFromText('2 min including 3 x 6 sec sprints', FTP);
+check('Nested sprints without a gap phrase are spread evenly', [total(even), even[1].duration], [120, 34]);
+
+const custom = app.buildBlocksFromText('3 x 4 min at 90% MAP\n10 sec sprint', FTP, { mapWatts: 400, sprintWatts: 950 });
+check('MAP / sprint reference overrides', custom.map((b) => b.targetWatts), [360, 360, 360, 950]);
+
+// --- Input variety: notation, layout and same-line rests ---
+const parse = (text) => app.buildBlocksFromText(text, FTP, { mapWatts: 345, sprintWatts: 840 });
+const shape = (blocks) => blocks.map((b) => `${b.duration}${b.isSprint ? 's' : b.zone[0]}`).join(' ');
+
+check('Bullets and list numbering are ignored', durations(parse('- 10 min easy\n• 5 min easy\n1. 3 min easy\n2) 2 min easy')), [600, 300, 180, 120]);
+check('Notation: 4\', 0:30, 10:00, 1h 30min, 1.5 min, 2½ min, ranges, number words, hours',
+  durations(parse('4\' easy\n0:30 hard\n10:00 easy\n1h 30min zone 2\n1.5 min hard\n2½ min easy\n5-10 min easy\nTen minutes easy\n2 hours zone 2\n10\'30" hard')),
+  [240, 30, 600, 5400, 90, 150, 600, 600, 7200, 630]);
+check('Same-line rest: "8 x 1 min hard, 1 min easy"', shape(parse('8 x 1 min hard, 1 min easy')), '60h 60e 60h 60e 60h 60e 60h 60e 60h 60e 60h 60e 60h 60e 60h');
+check('Same-line rest: "6 x 6s sprints with 2 min rest"', shape(parse('6 x 6s sprints with 2 min rest')), '6s 120e 6s 120e 6s 120e 6s 120e 6s 120e 6s');
+check('Same-line rest: "w/", "/", "-" and on/off', [
+  shape(parse('3x4min @ 90% MAP w/ 3min recovery')),
+  shape(parse('4 x 0:30 all out / 4:30 easy')),
+  shape(parse('2x4min hard - 3 min easy')),
+  shape(parse('3x(30s on / 30s off)'))
+], ['240h 180e 240h 180e 240h', '30s 270e 30s 270e 30s 270e 30s', '240h 180e 240h', '30h 30e 30h 30e 30h']);
+check('40/20 notation and suffix reps ("4 min @ 110% x3")', [shape(parse('3 x 40/20')), shape(parse('4 min @ 110% x3'))], ['40h 20e 40h 20e 40h', '240h 240h 240h']);
+check('Over-unders keep both parts as work', shape(parse('2 x (2 min @ 110%, 1 min @ 120%)')), '120h 60h 120h 60h');
+check('Sets with rest between reps and between sets', shape(parse('2 x (3 x 1 min hard, 1 min easy), 5 min rest between sets')),
+  '60h 60e 60h 60e 60h 300e 60h 60e 60h 60e 60h');
+check('"3 sets of 8 x 40/20" = 24 reps', parse('3 sets of 8 x 40/20').filter((b) => b.setId).length, 24);
+
+check('Headers with the block on the same line', parse('Warm up: 15 min easy\nMain: 3 x 10 min sweet spot, 5 min rest between\nCool down: 10 min easy').map((b) => [b.section, b.duration]),
+  [['WARM-UP', 900], ['MAIN SET', 600], ['MAIN SET', 300], ['MAIN SET', 600], ['MAIN SET', 300], ['MAIN SET', 600], ['COOL-DOWN', 600]]);
+check('"Warmup 15 min" / "Cooldown 10 min" become blocks', durations(parse('Warmup 15 min\nCooldown 10 min')), [900, 600]);
+check('"WARM-UP 20 min" followed by its lines is only a summary', durations(parse('WARM-UP 20 min\n10 min easy\n10 min tempo')), [600, 600]);
+
+check('Rest line without a MAIN SET header still applies', shape(parse('3 x 4 min hard\nBetween reps: 6 min easy')), '240h 360e 240h 360e 240h');
+check('Rest line variants', [
+  shape(parse('3 x 4 min hard\nRest 6 min between reps')),
+  shape(parse('3 x 4 min hard\n6 min easy between each rep')),
+  shape(parse('Between reps: 2 min easy\n3 x 4 min hard'))
+], ['240h 360e 240h 360e 240h', '240h 360e 240h 360e 240h', '240h 120e 240h 120e 240h']);
+check('Each set keeps its own rest line', shape(parse('MAIN SET\n2 x 4 min hard\nBetween reps: 3 min easy\n3 x 1 min @ 120%\nBetween reps: 1 min easy')),
+  '240h 180e 240h 60h 60e 60h 60e 60h');
+
+check('Targets: hard, Z2/Z3, sweet spot, RPE 6/10, watts, watt range', parse('1 min hard\n1 min Z2\n1 min Z3\n1 min sweet spot\n1 min at 6/10\n1 min @ 200W\n1 min Z2 (200-220W)').map((b) => [b.zone, b.targetWatts, b.targetRpe]),
+  [['hard', 315, ''], ['easy', 204, ''], ['tempo', 255, ''], ['tempo', 270, ''], ['tempo', 255, '6'], ['easy', 200, ''], ['easy', 210, '']]);
+check('ERG reps use the written watts', parse('3x 10min @ 250 watts erg').map((b) => [b.isErg, b.targetWatts]), [[true, 250], [true, 250], [true, 250]]);
+check('Ramp with a watt range starts and ends at those watts', ((b) => [b.isRamp, b.rampStartWatts, b.targetWatts])(parse('10 min ramp from 150 to 300W')[0]), [true, 150, 300]);
+
+const skipped = [];
+const withNotes = app.buildBlocksFromText('Total: 60 min\nFocus on cadence in the last 2 min\n10 min easy\nMaintain 90 rpm', FTP, { skipped });
+check('Lines it cannot use are reported, not guessed', [durations(withNotes), skipped], [[600], ['Focus on cadence in the last 2 min', 'Maintain 90 rpm']]);
+
+// Low-intensity ride written as a heading with coaching notes and an overall length
+const litText = `1h total
+LIT WARM-UP (10 min)
+*Start very easy, RPE 1-2, spinning freely at whatever cadence feels natural. Over 10 minutes, ease up towards RPE 3.
+*By the end of the warm-up your breathing should be settled and relaxed. That is your working effort for the rest of the ride.`;
+const litSkipped = [];
+const lit = app.buildBlocksFromText(litText, FTP, { skipped: litSkipped });
+check('LIT ride: 10 min warm-up (RPE 1-2 rising to 3), then the rest of the hour at RPE 3, nothing ignored',
+  [lit.map((b) => [b.section, b.duration, b.targetRpe]), litSkipped], [[['WARM-UP', 600, '1-2→3'], ['MAIN SET', 3000, '3']], []]);
+const litMain = parse(`${litText}\nmain: RPE 3-4`);
+check('LIT ride with "main: RPE 3-4": main set fills the hour at RPE 3-4', litMain.map((b) => [b.section, b.duration, b.targetRpe]),
+  [['WARM-UP', 600, '1-2→3'], ['MAIN SET', 3000, '3-4']]);
+check('"90 min total" sets the length that open-ended blocks fill', durations(parse('90 min total\n10 min easy\nCOOL-DOWN\nEasy spin for the rest of the ride')), [600, 4800]);
+
+// Sprint workout pasted from a PDF: wrapped lines, an "Effort:" note, rest in watts and RPE
+const sprintText = `WARM-UP (20 min)
+5 min light spinning
+8 min progressive to Zone 5: gradually increase the effort until you reach maximum power output, without sprinting
+2 min easy, to recover from the above
+2 min including 3 × 6-second sprints (one every
+30 seconds within the 2 minutes)
+3 min easy, to recover before starting the main set
+MAIN SET
+2 sets of 4 x 15-second sprints
+Effort: maximal, all-out
+Between reps: 90 seconds active rest at 50 W
+Between sets: 15 minutes active rest, easy (RPE
+3)
+Cool-down
+Easy RPE 3 riding for the rest of the hour.`;
+const sprintSkipped = [];
+const sw = app.buildBlocksFromText(sprintText, FTP, { skipped: sprintSkipped, mapWatts: 345, sprintWatts: 840 });
+check('PDF sprint workout: one hour, nothing ignored, warm-up exactly 20 min', [total(sw), sprintSkipped, total(sw.filter((b) => b.section === 'WARM-UP'))], [3600, [], 1200]);
+check('PDF sprint workout: wrapped "(one every / 30 seconds)" keeps 30s gaps', durations(sw.slice(3, 9)), [6, 30, 6, 30, 6, 42]);
+check('PDF sprint workout: main set = 2 x 4 sprints, 90s @ 50W between reps, 15 min @ RPE 3 between sets',
+  sw.filter((b) => b.section === 'MAIN SET').map((b) => (b.isSprint ? 's' : `${b.duration}/${b.targetWatts}/${b.targetRpe}`)).join(' '),
+  's 90/50/ s 90/50/ s 90/50/ s 900/165/3 s 90/50/ s 90/50/ s 90/50/ s');
+check('"Effort:" note applies to the set above it', [sw.find((b) => b.isMainRep).description, parse('3 x 10 min\nEffort: RPE 6').map((b) => b.targetRpe)],
+  ['Set 1/2 · Sprint 1/4: sprints · maximal, all-out', ['6', '6', '6']]);
+check('Wrapped line ending in a comma is joined', shape(parse('3 x 1 min hard,\n1 min easy')), '60h 60e 60h 60e 60h');
+check('Open-ended text no longer swallows numbered lines', total(parse('1. 10 min easy\n2. 4 x 4 min hard')), 600 + 4 * 240);
+
+const rpeOfAll = (t) => app.buildBlocksFromText(t, FTP).map((b) => b.targetRpe);
+// Gradual ramps: watts or % with words between the two ends
+const rampOf = (t) => { const b = app.buildBlocksFromText(t, FTP)[0]; return [b.isRamp, b.rampStartWatts, b.targetWatts]; };
+check('Ramp: "from 150W gradually to 250W"', rampOf('10 min from 150W gradually to 250W'), [true, 150, 250]);
+check('Ramp: "starting at 150W and gradually increasing to 250W"', rampOf('10 min starting at 150W and gradually increasing to 250W'), [true, 150, 250]);
+check('Ramp: "gradually, start at 60% and finish at 85%"', rampOf('10 min gradually, start at 60% and finish at 85%'), [true, 180, 255]);
+check('Ramp: adjacent "gradual 150-250W" still works', rampOf('10 min gradual 150-250W'), [true, 150, 250]);
+check('No RPE written: none is guessed (ramp, sprint, steady)', rpeOfAll('10 min gradual 150W to 250W\n4 x 30s sprint, 2 min easy\n10 min tempo'), ['', '', '', '', '', '', '', '', '']);
+check('Steady range is not a ramp', rampOf('10 min 180-220W steady'), [false, undefined, 200]);
+
+// Per-interval target RPE
+const rpeOf = (t) => app.buildBlocksFromText(t, FTP).map((b) => b.targetRpe);
+check('RPE: "RPE of 4", "RPE 4 to 5"', rpeOf('10 min at an RPE of 4\n10 min 200W (rpe 4 to 5)'), ['4', '4-5']);
+check('RPE: own line under an interval', rpeOf('4 x 3 min 280W\n- RPE 8\n10 min 200W\n7/10'), ['8', '8', '8', '8', '7']);
+check('RPE: nested sprints and their easy riding', rpeOf('2 min including 2 x 6-second sprints (one every 30 seconds) RPE 8, easy RPE 2'), ['8', '2', '8', '2']);
+check('RPE: rest between sets', rpeOf('2 sets of 2 x 1 min at 120% RPE 9, 1 min easy RPE 3; 5 min between sets RPE 2').slice(2, 4), ['9', '2']);
+
+// Target RPE by label, written after the intervals
+{
+  const sk = [];
+  const lb = app.buildBlocksFromText(`WARM-UP
+10 min from 150W gradually to 250W
+MAIN SET
+2 sets of 2 x 3 min 300W, 2 min easy; 5 min between sets
+10 min tempo
+COOL-DOWN
+10 min easy
+Warm-up: RPE 3 -> 6
+Reps: RPE 8
+Recovery: RPE 2
+Set recovery: RPE 1-2
+Tempo: RPE 6
+Cool-down: RPE 2
+Hill: RPE 9`, FTP, { skipped: sk });
+  check('Label RPEs: ramp, reps, recoveries, set rest, by word, by section', [lb.map((b) => b.targetRpe), sk],
+    [['3→6', '8', '2', '8', '1-2', '8', '2', '8', '6', '2'], ['Hill: RPE 9']]);
+  check('Label RPE: "Main set reps" only touches the main set', rpeOfAll('WARM-UP\n2 x 1 min hard, 1 min easy\nMAIN SET\n2 x 1 min hard, 1 min easy\nMain set reps: RPE 9'),
+    ['', '', '', '9', '', '9']);
+}
+
+// ERG by label, or in the note line under an interval
+{
+  const sk = [];
+  const eb = app.buildBlocksFromText(`WARM-UP
+10 min from 150W gradually to 250W
+MAIN SET
+2 x 3 min 300W, 2 min easy
+10 min tempo
+- ERG 240W
+2 x 30s sprint, 4 min easy
+COOL-DOWN
+10 min easy
+Warm-up: ERG
+Reps: ERG, RPE 8
+Recovery - ERG 150W
+Cool-down: ERG at 50%
+Hill: ERG`, FTP, { skipped: sk });
+  check('ERG labels: only the named parts switch to ERG, at the given watts',
+    [eb.map((b) => [b.isErg, b.targetWatts, b.targetRpe]), sk],
+    [[[true, 250, ''], [true, 300, '8'], [true, 150, ''], [true, 300, '8'], [true, 240, ''], [false, 840, ''], [true, 150, ''], [false, 840, ''], [true, 150, '']], ['Hill: ERG']]);
+  check('ERG label keeps a ramp ramping', [eb[0].isRamp, eb[0].rampStartWatts], [true, 150]);
+}
+
+// =========================== Workout library ===========================
+let lib = app.upsertWorkout([], 'vo2 4x4', 'old', 1);
+lib = app.upsertWorkout(lib, 'Sweet spot', 'a', 2);
+lib = app.upsertWorkout(lib, 'VO2 4x4', 'new', 3);
+check('Library: same name (any case) replaces, list sorted by name', JSON.stringify(lib.map((w) => [w.name, w.text])), JSON.stringify([['Sweet spot', 'a'], ['VO2 4x4', 'new']]));
+check('Library: download file names are safe', [app.workoutFileName('VO2: 4x4 / hard?'), app.workoutFileName('  '), app.workoutFileName('Über 40/20')], ['VO2 4x4 hard.txt', 'workout.txt', 'Über 40 20.txt']);
+check('Library: upload file name becomes the workout name', [app.workoutNameFromFile('VO2_4x4.txt'), app.workoutNameFromFile('Sweet spot 3x10.md'), app.workoutNameFromFile('.txt')], ['VO2 4x4', 'Sweet spot 3x10', 'Uploaded workout']);
+
+const backupJson = app.buildWorkoutBackup(lib, new Date(Date.UTC(2026, 10, 19)));
+check('Backup: round trip keeps every name and text', JSON.stringify(app.parseWorkoutBackup(backupJson).map((w) => [w.name, w.text])), JSON.stringify(lib.map((w) => [w.name, w.text])));
+check('Backup: other JSON, broken JSON and plain text are not backups', [app.parseWorkoutBackup('{"workouts":[]}'), app.parseWorkoutBackup('{oops'), app.parseWorkoutBackup('10 min easy')], [null, null, null]);
+check('Backup: bad entries and duplicate names are skipped', app.parseWorkoutBackup(JSON.stringify({ type: 'sprintshift-workouts', version: 1,
+  workouts: [{ name: 'A', text: 'x\r\ny' }, { name: 'a', text: 'dup' }, { name: '', text: 'z' }, { name: 'B', text: '  ' }, null, { name: 3, text: 'q' }] })).map((w) => [w.name, w.text]), [['A', 'x\ny']]);
+const incoming = [{ name: 'sweet spot', text: 'a', savedAt: 5 }, { name: 'VO2 4x4', text: 'changed', savedAt: 5 }, { name: 'Z2 long', text: 'z', savedAt: 5 }];
+const keep = app.mergeWorkoutBackup(lib, incoming, false);
+check('Backup restore, keep mine: adds new, keeps conflicting, skips identical',
+  [keep.added, keep.replaced, keep.kept, keep.unchanged, JSON.stringify(keep.list.map((w) => [w.name, w.text]))],
+  [1, 0, 1, 1, JSON.stringify([['Sweet spot', 'a'], ['VO2 4x4', 'new'], ['Z2 long', 'z']])]);
+const repl = app.mergeWorkoutBackup(lib, incoming, true);
+check('Backup restore, replace: conflicting workout takes the backup text', [repl.replaced, repl.list.find((w) => w.name === 'VO2 4x4').text, repl.list.length], [1, 'changed', 3]);
+
+// =========================== Strava upload helpers ===========================
+check('Strava: title uses the workout name', app.stravaActivityTitle('  VO2   4x4 '), 'SprintShift workout: VO2 4x4');
+check('Strava: title without a workout name', [app.stravaActivityTitle(''), app.stravaActivityTitle(null)], ['SprintShift workout', 'SprintShift workout']);
+const authUrl = new URL(app.stravaAuthorizeUrl('12345', 'http://localhost:8000/sprintshift.html', 'ss-abc123'));
+check('Strava: sign-in address', [authUrl.origin + authUrl.pathname, authUrl.searchParams.get('client_id'), authUrl.searchParams.get('redirect_uri'),
+  authUrl.searchParams.get('response_type'), authUrl.searchParams.get('scope'), authUrl.searchParams.get('state')],
+  ['https://www.strava.com/oauth/authorize', '12345', 'http://localhost:8000/sprintshift.html', 'code', 'activity:write', 'ss-abc123']);
+check('Strava: sign-in result is read from the page address', app.parseStravaCallback('?state=ss-0a1b&code=xyz&scope=read,activity:write'),
+  { state: 'ss-0a1b', code: 'xyz', scope: 'read,activity:write', error: '' });
+check('Strava: denied sign-in is read too', app.parseStravaCallback('?state=ss-ff&error=access_denied').error, 'access_denied');
+check('Strava: other query strings are not sign-ins', [app.parseStravaCallback(''), app.parseStravaCallback('?demo'), app.parseStravaCallback('?code=x&state=evil'), app.parseStravaCallback('?state=ss-ab')], [null, null, null, null]);
+check('Strava: upload permission in the granted scope', [app.stravaScopeOk('read,activity:write'), app.stravaScopeOk('read'), app.stravaScopeOk('')], [true, false, false]);
+check('Strava: duplicate upload errors name the existing activity', [
+  app.stravaDuplicateId('sprintshift.fit duplicate of activity 1234567890'),
+  app.stravaDuplicateId("sprintshift.fit duplicate of <a href='/activities/987654' target='_blank'>Morning Ride</a>"),
+  app.stravaDuplicateId('Improperly formatted data.'), app.stravaDuplicateId(null)], ['1234567890', '987654', null, null]);
+check('Strava: app details check', [app.validStravaAppDetails('12345', 'a'.repeat(40)), app.validStravaAppDetails('12a45', 'a'.repeat(40)), app.validStravaAppDetails('12345', 'short'), app.validStravaAppDetails('12345', 'has space'.repeat(5))], [true, false, false, false]);
+Object.assign(state, { records: [1, 2, 3], stravaUploadedCount: 3 });
+const upNow = app.stravaRideUploaded();
+state.records = [1, 2, 3, 4];
+check('Strava: ride counts as uploaded only until more seconds are recorded', [upNow, app.stravaRideUploaded()], [true, false]);
+state.stravaUploadedCount = 0;
+
+// =========================== .FIT export (Garmin FIT SDK) ===========================
+Object.assign(state, {
+  parsedBlocks: d, currentBlockIndex: 0, blockElapsed: 0, records: [], laps: [], currentLapRecords: [],
+  recordingStartTime: null, currentLapStartMs: null, totalDistanceM: 0, totalWorkJ: 0, liveSpeedTs: 0
+});
+const t0 = Date.UTC(2026, 10, 19, 17, 0, 0);
+state.recordingStartTime = t0;
+state.currentLapStartMs = t0;
+for (let sec = 1; sec <= 120; sec++) {
+  state.liveWatts = sec <= 60 ? 200 : 900;
+  state.liveCadence = sec <= 60 ? 90 : 115;
+  state.liveHr = 120 + Math.floor(sec / 4);
+  state.blockElapsed = sec;
+  app.recordTelemetryTick(t0 + sec * 1000);
+  if (sec === 60) app.finalizeCurrentLap(t0 + sec * 1000);
+}
+app.finalizeCurrentLap(t0 + 120 * 1000);
+const fitBytes = app.buildFitBinary();
+
+const stream = Stream.fromByteArray(Array.from(fitBytes));
+check('FIT: recognised as a FIT file', Decoder.isFIT(stream), true);
+const decoder = new Decoder(stream);
+check('FIT: header and file CRC valid', decoder.checkIntegrity(), true);
+const { messages, errors } = decoder.read();
+check('FIT: decodes without errors', errors.map(String), []);
+check('FIT: file type activity, sport cycling / indoor', [messages.fileIdMesgs[0].type, messages.sessionMesgs[0].sport, messages.sessionMesgs[0].subSport], ['activity', 'cycling', 'indoorCycling']);
+check('FIT: 120 records with power, cadence and HR', [messages.recordMesgs.length, messages.recordMesgs[0].power, messages.recordMesgs[0].cadence, messages.recordMesgs[0].heartRate], [120, 200, 90, 120]);
+check('FIT: 2 laps with correct average power', messages.lapMesgs.map((l) => l.avgPower), [200, 900]);
+const session = messages.sessionMesgs[0];
+check('FIT: session totals (time, work kJ, max power)', [session.totalTimerTime, session.totalWork, session.maxPower, session.avgCadence], [120, 66000, 900, 103]);
+
+console.log(`\n${passes} passed, ${failures} failed`);
+process.exit(failures ? 1 : 0);

@@ -1,0 +1,12 @@
+{
+  "name": "sprintshift-tools",
+  "private": true,
+  "description": "Dev-only tooling for SprintShift (tests, CSS build). The app itself has no dependencies.",
+  "scripts": {
+    "test": "node run-tests.mjs",
+    "build-css": "sh build-css.sh"
+  },
+  "devDependencies": {
+    "@garmin/fitsdk": "21.217.0"
+  }
+}
