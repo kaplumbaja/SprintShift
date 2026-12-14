@@ -252,12 +252,12 @@
     </header>
 
     <!-- Auto-reconnect setup steps (opened by the i button next to the devices) -->
-    <dialog id="jumpDialog" class="bt-dialog jump-dialog" aria-labelledby="jumpDialogTitle">
-      <h2 id="jumpDialogTitle">Continue the workout here?</h2>
-      <p id="jumpDialogText"></p>
+    <dialog id="confirmDialog" class="bt-dialog jump-dialog" aria-labelledby="confirmDialogTitle">
+      <h2 id="confirmDialogTitle"></h2>
+      <p id="confirmDialogText"></p>
       <div class="strava-actions">
-        <button id="btnJumpOk" type="button" class="jump-ok">OK</button>
-        <button id="btnJumpCancel" type="button" class="jump-cancel">Cancel</button>
+        <button id="btnConfirmOk" type="button" class="jump-ok">OK</button>
+        <button id="btnConfirmCancel" type="button" class="jump-cancel">Cancel</button>
       </div>
     </dialog>
 
@@ -3234,29 +3234,37 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
     return null;
   }
 
-  let pendingJump = null;
-  function askJump(target) {
-    const dlg = byId('jumpDialog');
-    const b = state.parsedBlocks[target.index];
-    const where = target.offset ? `${formatDuration(target.offset)} into` : 'at the start of';
-    const text = `Continue ${where} interval ${target.index + 1}/${state.parsedBlocks.length}: ${formatDuration(b.duration)} ${b.description}`;
+  // In-page OK / Cancel dialog. Unlike window.confirm it doesn't make Chrome leave full screen,
+  // so the ride view stays up. onOk runs only after OK.
+  let pendingConfirm = null;
+  function askConfirm(title, text, onOk) {
+    const dlg = byId('confirmDialog');
     if (!dlg || typeof dlg.showModal !== 'function') {
-      if (window.confirm(text)) applyJump(target);
+      if (window.confirm(`${title}\n\n${text}`)) onOk();
       return;
     }
-    pendingJump = target;
-    setText('jumpDialogText', text);
+    pendingConfirm = onOk;
+    setText('confirmDialogTitle', title);
+    setText('confirmDialogText', text);
     if (!dlg.open) dlg.showModal();
-    const ok = byId('btnJumpOk');
+    const ok = byId('btnConfirmOk');
     if (ok) ok.focus();
   }
 
-  function closeJumpDialog(confirmed) {
-    const dlg = byId('jumpDialog');
-    const target = pendingJump;
-    pendingJump = null;
+  function closeConfirm(confirmed) {
+    const dlg = byId('confirmDialog');
+    const onOk = pendingConfirm;
+    pendingConfirm = null;
     if (dlg && dlg.open) dlg.close();
-    if (confirmed && target) applyJump(target);
+    if (confirmed && onOk) onOk();
+  }
+
+  function askJump(target) {
+    const b = state.parsedBlocks[target.index];
+    const where = target.offset ? `${formatDuration(target.offset)} into` : 'at the start of';
+    askConfirm('Continue the workout here?',
+      `Continue ${where} interval ${target.index + 1}/${state.parsedBlocks.length}: ${formatDuration(b.duration)} ${b.description}`,
+      () => applyJump(target));
   }
 
   function applyJump(target) {
@@ -3646,9 +3654,11 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
       return;
     }
     const after = willAutoUploadToStrava() ? ' and uploaded to Strava' : ', ready to download as .FIT';
-    if (!window.confirm(`End the workout now?\n\nThe ride so far (${formatDuration(state.records.length)}) is kept${after}.`)) return;
-    finishWorkout(Date.now());
-    log('Workout ended early.');
+    askConfirm('End the workout now?', `The ride so far (${formatDuration(state.records.length)}) is kept${after}.`, () => {
+      if (!state.records.length || state.workoutFinished) return;
+      finishWorkout(Date.now());
+      log('Workout ended early.');
+    });
   }
 
   function resetWorkoutTimer() {
@@ -5024,8 +5034,8 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
       ['btnDemo', startDemoTrainer],
       ['btnBtInfo', openBtInfo],
       ['btnBtInfoClose', closeBtInfo],
-      ['btnJumpOk', () => closeJumpDialog(true)],
-      ['btnJumpCancel', () => closeJumpDialog(false)],
+      ['btnConfirmOk', () => closeConfirm(true)],
+      ['btnConfirmCancel', () => closeConfirm(false)],
       ['btnCopyFlag', copyFlagUrl],
       ['btnRideView', () => setRideView(true)],
       ['btnSetupView', () => setRideView(false)],
