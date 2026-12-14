@@ -53,6 +53,9 @@
     .rb-btn { padding: 0.55rem 1.1rem; font-size: clamp(0.85rem, 1.1vw, 1.1rem); }
     .rh-badge { font-size: 0.8rem; padding: 0.1rem 0.55rem; border-radius: 9999px; border: 1px solid #334155; color: #cbd5e1; letter-spacing: 0.04em; }
     #rhBlock { font-size: clamp(1rem, min(1.7vw, 3vh), 1.6rem); font-weight: 800; color: #f1f5f9; padding: 0.1rem 0.7rem; font-variant-numeric: tabular-nums; }
+    #rhIntervalTile.rh-stopped { border-color: #f59e0b; }
+    #rhIntervalTile.rh-stopped .rh-label > span:first-child { color: #fbbf24; }
+    #rhIntervalTile.rh-stopped .rh-num { color: #94a3b8; }
     #rhGearTile.rh-sprint { background: #4c0519; border-color: #f43f5e; }
     #rhGearTile.rh-sprint .rh-label, #rhGearTile.rh-sprint .rh-sub { color: #fecdd3; }
     #rhGearTile.rh-erg { background: #1e1b4b; border-color: #6366f1; }
@@ -142,7 +145,7 @@
     <section id="rideHud" class="ride-only">
       <div class="rh-col">
         <div id="rhIntervalTile" class="rh-tile">
-          <div class="rh-label">Interval <span id="rhBlock" class="rh-badge">1/1</span></div>
+          <div class="rh-label"><span id="rhIntervalLabel">Interval</span> <span id="rhBlock" class="rh-badge">1/1</span></div>
           <div id="rhTimer" class="rh-num">00:00</div>
           <div class="rh-progress"><div id="rhProgress"></div></div>
         </div>
@@ -669,6 +672,11 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
     currentBlockIndex: 0,
     blockTimeLeft: 0,
     blockElapsed: 0,
+    // Stretches without pedalling (0 rpm): the interval timer stands still while the ride clock runs.
+    // Each stop is { at: planned-workout second it happened at, dur: seconds }.
+    stops: [],
+    stoppedNow: false,
+    cadenceSeen: false,
     workoutRunning: false,
     workoutTimerId: null,
     nextTickMs: 0,       // wall-clock time of the next whole workout second to process
@@ -1259,6 +1267,7 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
 
   function applyCadence(cadence) {
     state.liveCadence = cadence;
+    if (cadence > 0) state.cadenceSeen = true;
     const cadEl = byId('cadenceDisplay');
     if (cadEl) cadEl.textContent = String(cadence);
     renderRideHud();
@@ -1408,10 +1417,14 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
     setText('rhBlock', block ? `${state.currentBlockIndex + 1}/${blocks.length}` : '0/0');
     const prog = byId('rhProgress');
     if (prog) prog.style.width = block && block.duration ? `${Math.min(100, (state.blockElapsed / block.duration) * 100)}%` : '0%';
-    const totalSec = blocks.reduce((sum, b) => sum + b.duration, 0);
-    const endClock = new Date(Date.now() + Math.max(0, totalSec - getWorkoutElapsedSec()) * 1000)
+    const totalSec = getRideTotalSec();
+    const endClock = new Date(Date.now() + Math.max(0, totalSec - getRideElapsedSec()) * 1000)
       .toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false });
-    setText('rhTotal', blocks.length ? `${formatDuration(getWorkoutElapsedSec())} / ${formatDuration(totalSec)} • End ${endClock}` : '00:00 / 00:00');
+    setText('rhTotal', blocks.length ? `${formatDuration(getRideElapsedSec())} / ${formatDuration(totalSec)} • End ${endClock}` : '00:00 / 00:00');
+    const stopped = state.workoutRunning && state.stoppedNow;
+    const intervalTile = byId('rhIntervalTile');
+    if (intervalTile) intervalTile.classList.toggle('rh-stopped', stopped);
+    setText('rhIntervalLabel', stopped ? 'Interval · stopped, 0 rpm' : 'Interval');
 
     // Target RPE (hero)
     const hero = byId('rhHeroTile');
@@ -2999,7 +3012,9 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
 
   function getGraphScale() {
     const ftp = getFtp();
-    const totalSec = state.parsedBlocks.reduce((sum, b) => sum + b.duration, 0) || 1;
+    // Stops (0 rpm) widen the timeline, so the planned blocks squeeze together as the ride goes on
+    const stopSec = totalStopSec();
+    const totalSec = (state.parsedBlocks.reduce((sum, b) => sum + b.duration, 0) + stopSec) || 1;
     // Cap visual scale ceiling so sprints don't crush Z2/Z4 readability while keeping red sprint spikes clearly tallest
     const ceiling = Math.max(ftp * 1.55, ...state.parsedBlocks.map(b => Math.min(b.targetWatts, ftp * 1.85)));
     const padTop = 14;
@@ -3009,7 +3024,7 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
       const clamped = Math.min(ceiling, Math.max(ftp * 0.25, w));
       return padTop + usableH * (1 - clamped / ceiling);
     };
-    return { ftp, totalSec, ceiling, yForWatts, key: `${ftp}|${totalSec}|${ceiling}` };
+    return { ftp, totalSec, ceiling, yForWatts, key: `${ftp}|${totalSec}|${ceiling}|${state.stops.length}` };
   }
 
   function ensureGraphLayers(svg) {
@@ -3030,8 +3045,9 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
     let barsSvg = '';
 
     state.parsedBlocks.forEach((b, idx) => {
-      const x = (cursorSec / totalSec) * W;
-      const w = Math.max(1.5, (b.duration / totalSec) * W);
+      // A stop at a block's start comes before it; a stop inside a block is drawn over it below
+      const x = (timelineSec(cursorSec, true) / totalSec) * W;
+      const w = Math.max(1.5, (timelineSec(cursorSec + b.duration, false) / totalSec) * W - x);
       const isActive = idx === state.currentBlockIndex;
       const style = getBlockZoneStyle(b, ftp);
       const opacity = isActive ? '1' : '0.82';
@@ -3050,6 +3066,12 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
       }
       cursorSec += b.duration;
     });
+    for (const st of state.stops) {
+      if (st.dur <= 0) continue;
+      const sx = (timelineSec(st.at, false) / totalSec) * W;
+      const sw = (st.dur / totalSec) * W;
+      barsSvg += `<rect x="${sx.toFixed(2)}" y="0" width="${sw.toFixed(2)}" height="${H}" fill="#1e293b" fill-opacity="0.9" />`;
+    }
 
     // Subtle horizontal grid lines at 50% FTP and 120% FTP, plus the FTP line
     const y50 = yForWatts(ftp * 0.5);
@@ -3082,7 +3104,8 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
       const rec = state.records[idx];
       // Each sample is drawn at its position in the workout (workoutSec), so the line stays
       // aligned with the plan after skipping/jumping blocks. A jump starts a new line segment.
-      const secPos = typeof rec.workoutSec === 'number' ? rec.workoutSec : idx + 1;
+      const planSec = typeof rec.workoutSec === 'number' ? rec.workoutSec : idx + 1;
+      const secPos = timelineSec(planSec, false) + (rec.stopOff || 0);
       const jumped = c.prevSec !== null && Math.abs(secPos - c.prevSec - 1) > 1;
       if (jumped) {
         if (c.current.length) c.segments.push(c.current.join(' '));
@@ -3108,7 +3131,7 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
   function renderLiveLayer(scale) {
     const layer = byId('graphLiveLayer');
     const H = GRAPH_H;
-    const playheadX = Math.min(GRAPH_W, Math.max(0, (getWorkoutElapsedSec() / scale.totalSec) * GRAPH_W));
+    const playheadX = Math.min(GRAPH_W, Math.max(0, (getRideElapsedSec() / scale.totalSec) * GRAPH_W));
 
     let actualCurveSvg = '';
     let hrCurveSvg = '';
@@ -3227,6 +3250,7 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
     }
     state.currentBlockIndex = index;
     state.blockElapsed = 0;
+    state.stoppedNow = false; // a stop that goes on is counted from the new position
     const block = state.parsedBlocks[index];
     state.blockTimeLeft = block.duration;
 
@@ -3285,8 +3309,8 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
       return;
     }
 
-    const totalSec = state.parsedBlocks.reduce((sum, b) => sum + b.duration, 0);
-    const elapsedTotalSec = getWorkoutElapsedSec();
+    const totalSec = getRideTotalSec();
+    const elapsedTotalSec = getRideElapsedSec();
     const remainingSec = Math.max(0, totalSec - elapsedTotalSec);
 
     const endDate = new Date(Date.now() + remainingSec * 1000);
@@ -3314,6 +3338,27 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
       targetEl.textContent = block.isErg ? `${block.targetWatts}W (ERG)` : `~${block.targetWatts}W`;
     }
     renderRideHud();
+  }
+
+  // Stop time before planned-workout second p (inclusive: also stops that happened exactly at p)
+  function stopSecBefore(p, inclusive) {
+    let sec = 0;
+    for (const st of state.stops) if (st.at < p || (inclusive && st.at === p)) sec += st.dur;
+    return sec;
+  }
+  function totalStopSec() {
+    return state.stops.reduce((sum, st) => sum + st.dur, 0);
+  }
+  // Planned-workout second -> position on the ride timeline (plan plus stops)
+  function timelineSec(p, inclusive) {
+    return p + stopSecBefore(p, inclusive);
+  }
+  // Ride clock: where we are on the timeline, and how long the whole ride now takes
+  function getRideElapsedSec() {
+    return timelineSec(getWorkoutElapsedSec(), true);
+  }
+  function getRideTotalSec() {
+    return state.parsedBlocks.reduce((sum, b) => sum + b.duration, 0) + totalStopSec();
   }
 
   function getWorkoutElapsedSec() {
@@ -3383,7 +3428,28 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
     }
   }
 
+  // Not pedalling: cadence reads 0 after it has been seen above 0 this session
+  function isStoppedPedalling() {
+    return state.cadenceSeen && !(state.liveCadence > 0);
+  }
+
   function workoutSecondTick(tickMs, isLive) {
+    if (isStoppedPedalling()) {
+      // The ride clock and recording go on; the interval timer waits until you pedal again
+      if (!state.stoppedNow) {
+        state.stoppedNow = true;
+        setSprintWarning(false);
+        state.stops.push({ at: getWorkoutElapsedSec(), dur: 0 });
+        log('0 rpm: interval timer stopped until you pedal again.');
+      }
+      state.stops[state.stops.length - 1].dur++;
+      recordTelemetryTick(tickMs);
+      return;
+    }
+    if (state.stoppedNow) {
+      state.stoppedNow = false;
+      log('Pedalling again: interval timer running.');
+    }
     state.blockTimeLeft--;
     state.blockElapsed++;
     recordTelemetryTick(tickMs);
@@ -3446,6 +3512,7 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
     if (state.workoutRunning) {
       stopTicker();
       state.workoutRunning = false;
+      state.stoppedNow = false;
       setSprintWarning(false);
       updateWakeLock();
       updateGearUI();
@@ -3509,6 +3576,8 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
     updateWakeLock();
     state.recordingStartTime = null;
     state.records = [];
+    state.stops = [];
+    state.stoppedNow = false;
     state.laps = [];
     state.currentLapStartMs = null;
     state.currentLapRecords = [];
@@ -3571,6 +3640,7 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
         currentBlockIndex: state.currentBlockIndex,
         blockElapsed: state.blockElapsed,
         blockTimeLeft: state.blockTimeLeft,
+        stops: state.stops,
         coachText: inputEl ? inputEl.value : '',
         workoutName: cleanWorkoutName((byId('workoutName') || {}).value),
         ftp: getFtp(),
@@ -3639,6 +3709,8 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
     parseCoachWorkout({ skipConfirm: true });
 
     state.records = data.records;
+    state.stops = Array.isArray(data.stops) ? data.stops : [];
+    state.stoppedNow = false;
     state.laps = data.laps || [];
     const lapCount = Math.min(data.currentLapRecordCount || 0, state.records.length);
     state.currentLapRecords = lapCount ? state.records.slice(-lapCount) : [];
@@ -4022,7 +4094,8 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
       hr,
       speedMps,
       distanceM: state.totalDistanceM,
-      workoutSec: getWorkoutElapsedSec() // position in the planned workout (for graph alignment)
+      workoutSec: getWorkoutElapsedSec(), // position in the planned workout (for graph alignment)
+      ...(state.stoppedNow && state.stops.length ? { stopOff: state.stops[state.stops.length - 1].dur } : {})
     };
 
     state.records.push(sample);
