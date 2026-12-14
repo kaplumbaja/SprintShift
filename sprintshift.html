@@ -3583,7 +3583,7 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
     setStartButton('start');
     renderPowerGraph();
     setText('phaseBadge', 'COMPLETE');
-    setText('currentBlockDesc', 'Session complete! Ready to download .FIT.');
+    setText('currentBlockDesc', willAutoUploadToStrava() ? 'Session complete! Uploading to Strava…' : 'Session complete! Ready to download .FIT.');
     beep(1320, 0.35);
     saveSession();
     log(`Workout complete (${state.records.length}s recorded). Click "Download .FIT" to export.`);
@@ -3645,7 +3645,8 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
       log(state.workoutFinished ? 'Workout already ended. Click "Download .FIT" to export.' : 'Nothing recorded yet, so there is nothing to end.');
       return;
     }
-    if (!window.confirm(`End the workout now?\n\nThe ride so far (${formatDuration(state.records.length)}) is kept, ready to download as .FIT.`)) return;
+    const after = willAutoUploadToStrava() ? ' and uploaded to Strava' : ', ready to download as .FIT';
+    if (!window.confirm(`End the workout now?\n\nThe ride so far (${formatDuration(state.records.length)}) is kept${after}.`)) return;
     finishWorkout(Date.now());
     log('Workout ended early.');
   }
@@ -4909,6 +4910,12 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
   }
 
   // --- Upload ---
+  // True when ending the ride now would upload it to Strava by itself
+  function willAutoUploadToStrava() {
+    const s = loadStrava();
+    return stravaConnected(s) && s.autoUpload !== false && stravaPageOk() && state.records.length >= STRAVA_AUTO_MIN_SEC;
+  }
+
   function maybeAutoUploadToStrava() {
     const s = loadStrava();
     if (!stravaConnected(s) || s.autoUpload === false || !stravaPageOk()) return;
