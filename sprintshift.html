@@ -49,8 +49,10 @@
     #rhHeroTile.rh-sprint { border-color: #f43f5e; }
     #rhHeroTile.rh-sprint .rh-num { color: #fb7185; }
     #rhHeroTile.rh-erg .rh-num { color: #a5b4fc; }
-    #rhNext { position: absolute; top: 0.4rem; left: 0.6rem; right: 0.6rem; z-index: 10; font-size: clamp(0.9rem, 1.3vw, 1.2rem); font-weight: 600; color: #e2e8f0; pointer-events: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-shadow: 0 1px 3px #020617; }
-    #rhNext.rh-next-sprint { color: #fda4af; }
+    #rhNext { flex: 0 0 auto; display: flex; align-items: center; gap: 1rem; margin-bottom: 0.5rem; padding: 0.45rem 0.8rem; background: #020617; border: 1px solid #1e293b; border-radius: 0.75rem; font-size: clamp(0.9rem, 1.3vw, 1.2rem); font-weight: 600; color: #e2e8f0; font-variant-numeric: tabular-nums; }
+    #rhNextText { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
+    #rhNextSoon { flex: 0 0 auto; min-width: 9.5em; text-align: right; font-weight: 800; color: #fb7185; }
+    #rhNext.rh-next-sprint { color: #fda4af; border-color: #9f1239; }
     @media (max-width: 767px) {
       #rideHud { height: auto; grid-template-columns: minmax(0, 1fr); }
       .rh-col { grid-template-rows: none; }
@@ -418,8 +420,8 @@
         </div>
       </div>
 
+      <div id="rhNext" class="ride-only"><span id="rhNextText">&mdash;</span><span id="rhNextSoon"></span></div>
       <div id="powerGraphWrapper" class="relative w-full h-36 sm:h-44 rounded-xl bg-slate-950 border border-slate-800 overflow-hidden select-none">
-        <div id="rhNext" class="ride-only">&mdash;</div>
         <svg id="powerGraphSvg" class="w-full h-full block" preserveAspectRatio="none"></svg>
         <div id="powerGraphTooltip" class="pointer-events-none hidden absolute z-20 px-2.5 py-1.5 rounded-lg bg-slate-900/95 border border-slate-700 text-[11px] font-semibold text-white shadow-xl whitespace-nowrap"></div>
       </div>
@@ -1445,12 +1447,14 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
     if (nextEl) {
       const next = blocks[state.currentBlockIndex + 1];
       if (!next) {
-        nextEl.textContent = blocks.length ? 'Last interval – finish strong' : '';
+        setText('rhNextText', blocks.length ? 'Last interval – finish strong' : '');
+        setText('rhNextSoon', '');
         nextEl.classList.remove('rh-next-sprint');
       } else {
         const target = next.isErg ? `ERG ${next.targetWatts} W` : next.targetRpe ? `RPE ${next.targetRpe}` : `~${next.targetWatts} W`;
-        const soon = next.isSprint && state.blockTimeLeft <= 10 ? `SPRINT IN ${state.blockTimeLeft}s · ` : '';
-        nextEl.textContent = `Next: ${soon}${formatDuration(next.duration)} ${next.description} · ${target}`;
+        // The countdown sits in its own fixed-width slot, so the text never moves as the digits change
+        setText('rhNextText', `Next: ${formatDuration(next.duration)} ${next.description} · ${target}`);
+        setText('rhNextSoon', next.isSprint && state.blockTimeLeft <= 10 ? `SPRINT IN ${String(state.blockTimeLeft).padStart(2, '\u2007')}s` : '');
         nextEl.classList.toggle('rh-next-sprint', !!next.isSprint);
       }
     }
@@ -3049,24 +3053,39 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
     `;
   }
 
+  // Heart rate on the graph uses its own fixed scale: 50 bpm at the bottom, 200 bpm at the top
+  const HR_GRAPH_MIN = 50;
+  const HR_GRAPH_MAX = 200;
+  function yForHr(hr) {
+    const f = (Math.min(HR_GRAPH_MAX, Math.max(HR_GRAPH_MIN, hr)) - HR_GRAPH_MIN) / (HR_GRAPH_MAX - HR_GRAPH_MIN);
+    return GRAPH_H - f * (GRAPH_H - 6);
+  }
+
   // Incrementally converts recorded samples into polyline segments (cached between frames)
   function updateCurveCache(scale) {
     let c = graphCache.curve;
     if (!c || c.scaleKey !== scale.key || c.count > state.records.length || c.firstRec !== state.records[0]) {
-      c = graphCache.curve = { scaleKey: scale.key, count: 0, segments: [], current: [], prevSec: null, lastX: 0, lastY: GRAPH_H, firstRec: state.records[0] };
+      c = graphCache.curve = { scaleKey: scale.key, count: 0, segments: [], current: [], hrSegments: [], hrCurrent: [], prevSec: null, lastX: 0, lastY: GRAPH_H, firstRec: state.records[0] };
     }
     for (let idx = c.count; idx < state.records.length; idx++) {
       const rec = state.records[idx];
       // Each sample is drawn at its position in the workout (workoutSec), so the line stays
       // aligned with the plan after skipping/jumping blocks. A jump starts a new line segment.
       const secPos = typeof rec.workoutSec === 'number' ? rec.workoutSec : idx + 1;
-      if (c.prevSec !== null && Math.abs(secPos - c.prevSec - 1) > 1) {
+      const jumped = c.prevSec !== null && Math.abs(secPos - c.prevSec - 1) > 1;
+      if (jumped) {
         if (c.current.length) c.segments.push(c.current.join(' '));
         c.current = [];
+      }
+      // Heart rate: its own line, broken by jumps and by gaps in the HR signal
+      if ((jumped || !rec.hr) && c.hrCurrent.length) {
+        if (c.hrCurrent.length > 1) c.hrSegments.push(c.hrCurrent.join(' '));
+        c.hrCurrent = [];
       }
       const rx = (Math.min(scale.totalSec, Math.max(0, secPos)) / scale.totalSec) * GRAPH_W;
       const ry = rec.power > 0 ? scale.yForWatts(rec.power) : GRAPH_H;
       c.current.push(`${rx.toFixed(2)},${ry.toFixed(2)}`);
+      if (rec.hr) c.hrCurrent.push(`${rx.toFixed(2)},${yForHr(rec.hr).toFixed(2)}`);
       c.prevSec = secPos;
       c.lastX = rx;
       c.lastY = ry;
@@ -3081,8 +3100,14 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
     const playheadX = Math.min(GRAPH_W, Math.max(0, (getWorkoutElapsedSec() / scale.totalSec) * GRAPH_W));
 
     let actualCurveSvg = '';
+    let hrCurveSvg = '';
     if (state.records.length > 0) {
       const c = updateCurveCache(scale);
+      const hrSegments = c.hrSegments.slice();
+      if (c.hrCurrent.length > 1) hrSegments.push(c.hrCurrent.join(' '));
+      hrCurveSvg = hrSegments.map((pts) => `
+        <polyline points="${pts}" fill="none" stroke="#020617" stroke-width="4" stroke-linejoin="round" stroke-linecap="round" opacity="0.6" />
+        <polyline points="${pts}" fill="none" stroke="#fb7185" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" />`).join('');
       const segments = c.segments.slice();
       let tail = c.current.slice();
       let lastX = c.lastX;
@@ -3104,6 +3129,7 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
 
     layer.innerHTML = `
       <rect x="0" y="0" width="${playheadX.toFixed(2)}" height="${H}" fill="#020617" fill-opacity="0.28" />
+      ${hrCurveSvg}
       ${actualCurveSvg}
       <line x1="${playheadX.toFixed(2)}" y1="0" x2="${playheadX.toFixed(2)}" y2="${H}" stroke="#ffffff" stroke-width="2" />
     `;
