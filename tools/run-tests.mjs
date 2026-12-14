@@ -227,8 +227,8 @@ check('Words -> RPE on the rider scale', rpeOfAll(['10 min very easy, nasal brea
   '10 min steady', '4 min at maximal aerobic power'].join('\n')), ['1', '3', '3.5', '4', '5', '6-7', '6-7', '8-9', '10', '2→5', '', '8-9']);
 check('Words -> watts on the rider scale (FTP 300, MAP 345)', app.buildBlocksFromText(['10 min very easy', '10 min upper zone 1', '10 min zone 2', '10 min upper zone 2',
   '10 min somewhat hard', '10 min tempo', '10 min high tempo', '10 min hard', '10 min very hard', '10 min threshold', '3 min super hard', '1 min anaerobic', '10 min steady', '10 min neuromuscular'].join('\n'), FTP, { mapWatts: 345, sprintWatts: 840 }).map((b) => b.targetWatts),
-  [150, 174, 195, 216, 240, 240, 264, 264, 300, 300, 345, 420, 225, 840]);
-check('A written RPE sets the same watts as its words', app.buildBlocksFromText('10 min RPE 2\n10 min RPE 4\n10 min RPE 5\n10 min RPE 6-7\n10 min RPE 8', FTP, { mapWatts: 345 }).map((b) => b.targetWatts), [150, 240, 264, 300, 345]);
+  [90, 174, 195, 216, 240, 240, 264, 264, 300, 300, 345, 420, 225, 840]);
+check('A written RPE sets the same watts as its words', app.buildBlocksFromText('10 min RPE 1\n10 min RPE 2\n10 min RPE 4\n10 min RPE 5\n10 min RPE 6-7\n10 min RPE 8', FTP, { mapWatts: 345 }).map((b) => b.targetWatts), [90, 150, 240, 264, 300, 345]);
 check('"Very easy" is always RPE 1', [rpeOfAll('10 min very easy\n10 min very easy spin, light'), sess.filter((b) => b.restKind === 'rep').map((b) => b.targetRpe)],
   [['1', '1'], ['1', '1', '1', '1', '1', '1', '1', '1']]);
 check('A written RPE beats the wording', rpeOfAll('10 min easy RPE 3\n15 min steady at VT1 (RPE 4)'), ['3', '4']);
