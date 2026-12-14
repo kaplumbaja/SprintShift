@@ -24,6 +24,8 @@
     body.ride-mode #appContainer > * + * { margin-top: 0.75rem; }
     body.ride-mode #hudGrid, body.ride-mode #nextBlockBar, body.ride-mode #graphHeader { display: none; }
     body.ride-mode #graphSection { flex: 1 1 0; min-height: 6rem; display: flex; flex-direction: column; padding: 0.6rem 0.75rem; }
+    #powerGraphFtpLabel { left: 8px; font-size: 11px; font-weight: 700; line-height: 1; color: #38bdf8; white-space: nowrap; }
+    body.ride-mode #powerGraphFtpLabel { font-size: clamp(11px, 1.6vh, 16px); }
     body.ride-mode #powerGraphWrapper { height: auto; flex: 1 1 0; min-height: 0; }
     #rideHud { flex: 0 0 auto; height: min(64vh, 40rem); display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.35fr) minmax(0, 1fr); gap: 0.75rem; }
     .rh-col { display: grid; grid-template-rows: minmax(0, 1fr) minmax(0, 1fr); gap: 0.75rem; min-height: 0; }
@@ -451,6 +453,7 @@
       <div id="rhNext" class="ride-only"><span id="rhNextText">&mdash;</span><span id="rhNextSoon"></span></div>
       <div id="powerGraphWrapper" class="relative w-full h-36 sm:h-44 rounded-xl bg-slate-950 border border-slate-800 overflow-hidden select-none">
         <svg id="powerGraphSvg" class="w-full h-full block" preserveAspectRatio="none"></svg>
+        <div id="powerGraphFtpLabel" class="pointer-events-none absolute"></div>
         <div id="powerGraphTooltip" class="pointer-events-none hidden absolute z-20 px-2.5 py-1.5 rounded-lg bg-slate-900/95 border border-slate-700 text-[11px] font-semibold text-white shadow-xl whitespace-nowrap"></div>
       </div>
 
@@ -3161,8 +3164,13 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
       <line x1="0" y1="${y120.toFixed(1)}" x2="${W}" y2="${y120.toFixed(1)}" stroke="#334155" stroke-width="1" stroke-dasharray="4 4" />
       ${barsSvg}
       <line x1="0" y1="${ftpY.toFixed(1)}" x2="${W}" y2="${ftpY.toFixed(1)}" stroke="#38bdf8" stroke-width="1.5" stroke-dasharray="6 4" />
-      <text x="8" y="${Math.max(12, ftpY - 4).toFixed(1)}" fill="#38bdf8" font-size="11" font-weight="700" font-family="Inter, system-ui, sans-serif">FTP ${ftp}W (100%)</text>
     `;
+    // The label is HTML over the graph, not SVG text, so the stretched graph never distorts it
+    const ftpLabel = byId('powerGraphFtpLabel');
+    if (ftpLabel) {
+      ftpLabel.textContent = `FTP ${ftp}W (100%)`;
+      ftpLabel.style.top = `max(2px, calc(${((ftpY / H) * 100).toFixed(2)}% - 1em - 4px))`;
+    }
   }
 
   // Heart rate on the graph uses its own fixed scale: 50 bpm at the bottom, 200 bpm at the top
