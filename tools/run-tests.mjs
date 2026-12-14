@@ -203,6 +203,14 @@ check('PDF sprint workout: main set = 2 x 4 sprints, 90s @ 50W between reps, 15 
   's 90/50/ s 90/50/ s 90/50/ s 900/165/3 s 90/50/ s 90/50/ s 90/50/ s');
 check('"Effort:" note applies to the set above it', [sw.find((b) => b.isMainRep).description, parse('3 x 10 min\nEffort: RPE 6').map((b) => b.targetRpe)],
   ['Set 1/2 · Sprint 1/4: sprints · maximal, all-out', ['6', '6', '6']]);
+const sessSkipped = [];
+const sess = app.buildBlocksFromText(`Main Session
+- 2 sets of 4 × 30 seconds all-out at maximum sprint effort, with 90 seconds of very easy spinning (50 W or less) after each sprint.
+Between sets: 15 minutes steady at VT1, the top of your LIT range (RPE 4).
+Cool-down: 10 minutes easy spin`, FTP, { skipped: sessSkipped, mapWatts: 345, sprintWatts: 840 });
+check('"Main Session" heading + "90s easy after each sprint": recovery is not a sprint and follows every sprint',
+  [sessSkipped, sess.filter((b) => b.section === 'MAIN SET').map((b) => (b.isSprint ? 's' : `${b.duration}/${b.targetWatts}`)).join(' ')],
+  [[], 's 90/50 s 90/50 s 90/50 s 90/50 900/225 s 90/50 s 90/50 s 90/50 s 90/50']);
 check('Wrapped line ending in a comma is joined', shape(parse('3 x 1 min hard,\n1 min easy')), '60h 60e 60h 60e 60h');
 check('Open-ended text no longer swallows numbered lines', total(parse('1. 10 min easy\n2. 4 x 4 min hard')), 600 + 4 * 240);
 

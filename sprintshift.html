@@ -1999,6 +1999,8 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
   // --- Effort / target inference ---
   const SPRINT_WORDS = /\bsprints?\b|all[\s-]*out|\bmax(?:imal|imum)?\s+effort|flat[\s-]*out|full[\s-]*gas/i;
   const NO_SPRINT = /\b(?:without|no|not|avoid)\s+(?:a\s+|any\s+)?sprint/i;
+  // "easy spin after each sprint", "rest between sprints": the text points at a sprint, it isn't one
+  const SPRINT_REF = /\b(?:after|between|before|following|from|post)\s+(?:each\s+|every\s+|the\s+|a\s+|all\s+|your\s+)?sprints?\b/gi;
   const RAMP_WORDS = /progressive|\bramp|gradual|\bbuild(?:ing|s)?\s+(?:up|to|from)|increas/i;
   const ZONE_TARGETS = { 1: [0.55, '2-3'], 2: [0.68, '3-4'], 3: [0.85, '5-6'], 4: [1.00, '7-8'], 5: [1.20, '8-9'], 6: [1.50, '9'] };
   const EFFORT_KEYWORDS = [
@@ -2064,7 +2066,8 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
     const isErg = /\berg\b/i.test(d);
     const zoneMatch = d.match(/\b(?:zone|z|level)\s*([1-7])\b|\bl([1-7])\b/i);
     const zoneNum = zoneMatch ? +(zoneMatch[1] || zoneMatch[2]) : null;
-    const isSprint = (SPRINT_WORDS.test(d) && !NO_SPRINT.test(d)) || zoneNum === 7;
+    const sprintText = d.replace(SPRINT_REF, ' ');
+    const isSprint = (SPRINT_WORDS.test(sprintText) && !NO_SPRINT.test(sprintText)) || zoneNum === 7;
     const isRamp = !isSprint && RAMP_WORDS.test(d);
     const pctScale = /\bmap\b|maximal\s+aerobic/i.test(d) ? parserCtx.mapRatio : 1;
 
@@ -2182,7 +2185,7 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
 
   // --- Line matchers ---
   // Optional words before the keyword ("LIT WARM-UP (10 min)"), the keyword, then the rest of the line
-  const SECTION_RE = /^((?:[a-z][\w/&+.-]*\s+){0,3}?)(warm[\s-]?up|main(?:\s+set)?|cool[\s-]?down)\b\s*([:\-–—.]?)\s*(.*)$/i;
+  const SECTION_RE = /^((?:[a-z][\w/&+.-]*\s+){0,3}?)(warm[\s-]?up|main(?:\s+(?:set|session|workout|block|part|section))?|cool[\s-]?down)\b\s*([:\-–—.]?)\s*(.*)$/i;
   const HEADER_PREFIX_STOP = /\b(?:the|of|to|after|before|during|end|by|your|for|in|an?|and|then|easy|into|from|until|this|that|is|at|with)\b/i;
 
   function matchSectionHeader(line) {
@@ -2257,10 +2260,18 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
 
   // Insert recovery blocks after every rep (kind 'rep') or every set (kind 'set') of a group.
   // Any recovery of the same kind already inserted for that group is replaced.
+  // "90 s easy after each sprint" also follows the last rep of every set (before any set recovery).
   function insertRest(blocks, group, kind, restSec, restDesc, ftp, erg) {
     const kept = blocks.filter((b) => !(b.restFor === group.id && b.restKind === kind));
-    let anchors = kept.filter((b) => b.setId === group.id && (kind === 'set' ? b.setEnd : (b.repEnd && !b.setEnd)));
-    if (kind === 'set') anchors = anchors.slice(0, -1);
+    const afterEach = kind === 'rep' && /\bafter\s+(?:each|every)\b/i.test(restDesc || '');
+    let anchors = kept.filter((b) => b.setId === group.id && (kind === 'set' ? b.setEnd : (b.repEnd && (afterEach || !b.setEnd))));
+    if (kind === 'set') {
+      // After the set's last rep and its own recovery, if it has one
+      anchors = anchors.slice(0, -1).map((b) => {
+        const next = kept[kept.indexOf(b) + 1];
+        return next && next.restFor === group.id && next.restKind === 'rep' ? next : b;
+      });
+    }
     group.rest[kind] = true;
     if (!anchors.length || !(restSec > 0)) return kept;
     const label = cleanDesc(cleanDesc(restDesc).replace(/\s*\bbetween\b.*$/i, '')) || 'Easy spin';
