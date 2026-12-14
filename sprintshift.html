@@ -970,8 +970,6 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
         state.gear = snap.gear;
         state.savedRecoveryGear = snap.savedRecoveryGear;
         state.sprintGear = snap.sprintGear;
-        const sprintInput = byId('sprintGearInput');
-        if (sprintInput && state.inSprintMode) sprintInput.value = String(state.sprintGear);
       }
       state.preShiftSnapshot = null;
       state.lastPlusTime = 0;
