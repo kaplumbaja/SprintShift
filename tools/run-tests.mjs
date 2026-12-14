@@ -15,7 +15,7 @@ const scripts = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => m
 let appJs = scripts[scripts.length - 1];
 const HOOK = '  if (document.readyState';
 if (!appJs.includes(HOOK)) throw new Error('Could not find the init hook in sprintshift.html');
-appJs = appJs.replace(HOOK, `  globalThis.__app = { state, jumpToBlock, shiftGear, handleClickButtons, buildBlocksFromText, recordTelemetryTick, finalizeCurrentLap, buildFitBinary, upsertWorkout, workoutFileName, workoutNameFromFile, buildWorkoutBackup, parseWorkoutBackup, mergeWorkoutBackup, stravaActivityTitle, stravaAuthorizeUrl, parseStravaCallback, stravaScopeOk, stravaDuplicateId, validStravaAppDetails, stravaRideUploaded };\n${HOOK}`);
+appJs = appJs.replace(HOOK, `  globalThis.__app = { state, jumpToBlock, shiftGear, currentTargetRpe, handleClickButtons, buildBlocksFromText, recordTelemetryTick, finalizeCurrentLap, buildFitBinary, upsertWorkout, workoutFileName, workoutNameFromFile, buildWorkoutBackup, parseWorkoutBackup, mergeWorkoutBackup, stravaActivityTitle, stravaAuthorizeUrl, parseStravaCallback, stravaScopeOk, stravaDuplicateId, validStravaAppDetails, stravaRideUploaded };\n${HOOK}`);
 
 // --- Sandbox with a tiny DOM stub (every getElementById returns null; the app is null-safe) ---
 let nowMs = 1000;
@@ -374,6 +374,17 @@ check('FIT: session totals (time, work kJ, max power)', [session.totalTimerTime,
   });
   check('Auto sprint: every sprint starts at the sprint gear', gears.length > 0 && gears.every((g) => g === 35), true);
   state.parsedBlocks = [];
+}
+
+// --- Ramp RPE: the target climbs from where the ramp starts to where it ends ---
+{
+  const [ramp] = app.buildBlocksFromText('10 min progressive from zone 2 to MAP', 300);
+  const at = (f) => app.currentTargetRpe(ramp, ramp.duration * f);
+  check('Ramp RPE: zone 2 to MAP climbs 3 -> 9', [ramp.isRamp, at(0), at(0.5), at(1)], [true, '3', '6', '9']);
+  const [named] = app.buildBlocksFromText('8 min progressive to Zone 5 · RPE 8-9', 300);
+  check('Ramp RPE: no start named starts at the ramp start power', app.currentTargetRpe(named, 0), '2.5');
+  const [steady] = app.buildBlocksFromText('5 min zone 2', 300);
+  check('Ramp RPE: a steady block keeps its RPE', app.currentTargetRpe(steady, 120), steady.targetRpe);
 }
 
 console.log(`\n${passes} passed, ${failures} failed`);
