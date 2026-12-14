@@ -39,7 +39,7 @@
     .rh-hero .rh-sub { font-size: clamp(1.2rem, min(2.4vw, 4vh), 2.4rem); }
     .rh-cad { color: #7dd3fc; }
     .rh-interval-text { font-size: clamp(0.85rem, min(1.25vw, 2.2vh), 1.25rem); color: #94a3b8; line-height: 1.25; margin-top: 0.6rem; }
-    .rh-hero .rh-desc { font-size: clamp(1rem, min(1.8vw, 3vh), 1.8rem); color: #94a3b8; margin-top: 0.6rem; line-height: 1.25; }
+    .rh-hero .rh-desc { color: #94a3b8; line-height: 1.25; }
     .rh-peak { color: #fda4af; margin-top: 0.15rem; }
     .rh-progress { height: 0.45rem; background: #1e293b; border-radius: 9999px; margin-top: 0.6rem; overflow: hidden; }
     .rh-progress > div { height: 100%; width: 0; background: #34d399; border-radius: 9999px; transition: width .9s linear; }
@@ -169,6 +169,7 @@
         <div class="rh-label" style="justify-content:center">Target RPE</div>
         <div id="rhRpe" class="rh-num">&mdash;</div>
         <div id="rhRpeDesc" class="rh-sub rh-desc"></div>
+        <div id="rhRamp" class="rh-sub hidden"></div>
         <div id="rhRef" class="rh-sub">&mdash;</div>
       </div>
       <div class="rh-col rh-col-3">
@@ -1512,13 +1513,18 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
     const rpeNow = block ? currentTargetRpe(block, state.blockElapsed) : '';
     const ramp = rampRpeRange(block);
     setText('rhRpeDesc', block && !block.isErg ? rpeDescription(rpeNow) : '');
+    const rampEl = byId('rhRamp');
+    if (rampEl) {
+      rampEl.textContent = ramp && !block.isErg ? `Ramp RPE ${ramp.from}→${ramp.to}` : '';
+      rampEl.classList.toggle('hidden', !rampEl.textContent);
+    }
     fitIntervalText(block ? block.description : '');
     if (block && block.isErg) {
       setText('rhRpe', 'ERG');
       setText('rhRef', block.isRamp ? `Ramp ${block.rampStartWatts}→${block.targetWatts} W` : `Locked to ${block.targetWatts} W`);
     } else {
       setText('rhRpe', rpeNow || '—');
-      setText('rhRef', !block ? '—' : ramp ? `Ramp RPE ${ramp.from}→${ramp.to} · ~${block.targetWatts} W` : `~${block.targetWatts} W`);
+      setText('rhRef', block ? `~${block.targetWatts} W` : '—');
     }
 
     // Gear
