@@ -92,6 +92,14 @@
     .bt-status { padding: 0.5rem 0.7rem; border-radius: 0.6rem; font-weight: 600; }
     .bt-status.on { background: rgba(16, 185, 129, 0.12); color: #6ee7b7; border: 1px solid rgba(16, 185, 129, 0.35); }
     .bt-status.off { background: rgba(245, 158, 11, 0.1); color: #fcd34d; border: 1px solid rgba(245, 158, 11, 0.35); }
+    /* Graph jump confirmation: large enough to hit from the bike */
+    .jump-dialog { font-size: 1.05rem; margin: auto; }
+    .jump-dialog h2 { font-size: 1.35rem; }
+    .jump-ok, .jump-cancel { font-weight: 800; font-size: 1.1rem; border-radius: 0.75rem; padding: 0.75rem 2rem; cursor: pointer; border: 0; }
+    .jump-ok { background: #059669; color: #fff; }
+    .jump-ok:hover { background: #10b981; }
+    .jump-cancel { background: #1e293b; color: #cbd5e1; border: 1px solid #334155; }
+    .jump-cancel:hover { background: #334155; }
     /* Strava (hand-written; #fc5200 is Strava orange) */
     .strava-btn { background: #fc5200; color: #fff; font-weight: 700; font-size: 0.875rem; border: 0; border-radius: 0.75rem; padding: 0.625rem 1rem; cursor: pointer; transition: background-color .15s, opacity .15s; }
     .strava-btn:hover { background: #e34a00; }
@@ -244,6 +252,15 @@
     </header>
 
     <!-- Auto-reconnect setup steps (opened by the i button next to the devices) -->
+    <dialog id="jumpDialog" class="bt-dialog jump-dialog" aria-labelledby="jumpDialogTitle">
+      <h2 id="jumpDialogTitle">Continue the workout here?</h2>
+      <p id="jumpDialogText"></p>
+      <div class="strava-actions">
+        <button id="btnJumpOk" type="button" class="jump-ok">OK</button>
+        <button id="btnJumpCancel" type="button" class="jump-cancel">Cancel</button>
+      </div>
+    </dialog>
+
     <dialog id="btInfoDialog" class="bt-dialog" aria-labelledby="btInfoTitle">
       <div class="bt-dialog-head">
         <h2 id="btInfoTitle">Reconnect devices automatically</h2>
@@ -3193,6 +3210,58 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
     renderLiveLayer(scale);
   }
 
+  // Ride timeline second (plan plus stops) -> { index, offset } in the planned workout
+  function graphPositionToBlock(t) {
+    let cum = 0;
+    let p = null;
+    for (const st of [...state.stops].sort((a, b) => a.at - b.at)) {
+      if (t < st.at + cum) break;
+      if (t <= st.at + cum + st.dur) { p = st.at; break; } // inside a stop: continue where it began
+      cum += st.dur;
+    }
+    if (p === null) p = t - cum;
+    let start = 0;
+    for (let i = 0; i < state.parsedBlocks.length; i++) {
+      const dur = state.parsedBlocks[i].duration;
+      if (p < start + dur || i === state.parsedBlocks.length - 1) {
+        return { index: i, offset: Math.max(0, Math.min(dur - 1, Math.floor(p - start))) };
+      }
+      start += dur;
+    }
+    return null;
+  }
+
+  let pendingJump = null;
+  function askJump(target) {
+    const dlg = byId('jumpDialog');
+    const b = state.parsedBlocks[target.index];
+    const where = target.offset ? `${formatDuration(target.offset)} into` : 'at the start of';
+    const text = `Continue ${where} interval ${target.index + 1}/${state.parsedBlocks.length}: ${formatDuration(b.duration)} ${b.description}`;
+    if (!dlg || typeof dlg.showModal !== 'function') {
+      if (window.confirm(text)) applyJump(target);
+      return;
+    }
+    pendingJump = target;
+    setText('jumpDialogText', text);
+    if (!dlg.open) dlg.showModal();
+    const ok = byId('btnJumpOk');
+    if (ok) ok.focus();
+  }
+
+  function closeJumpDialog(confirmed) {
+    const dlg = byId('jumpDialog');
+    const target = pendingJump;
+    pendingJump = null;
+    if (dlg && dlg.open) dlg.close();
+    if (confirmed && target) applyJump(target);
+  }
+
+  function applyJump(target) {
+    jumpToBlock(target.index, undefined, target.offset);
+    const b = state.parsedBlocks[target.index];
+    log(`Jumped to interval ${target.index + 1}/${state.parsedBlocks.length}${target.offset ? ` at ${formatDuration(target.offset)}` : ''}: ${b.description}`);
+  }
+
   // Click-to-jump and hover tooltip for graph blocks (one delegated listener set, bound once)
   function initGraphInteractions() {
     const svg = byId('powerGraphSvg');
@@ -3204,9 +3273,13 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
       const idx = el ? parseInt(el.getAttribute('data-gidx'), 10) : NaN;
       return isNaN(idx) ? null : idx;
     };
+    // Click anywhere on the graph: continue from that point, after an OK in the dialog
     svg.addEventListener('click', (e) => {
-      const idx = blockIndexOf(e);
-      if (idx !== null) jumpToBlock(idx);
+      const rect = svg.getBoundingClientRect();
+      if (!rect.width || !state.parsedBlocks.length) return;
+      const frac = Math.min(1, Math.max(0, (e.clientX - rect.left) / rect.width));
+      const target = graphPositionToBlock(frac * getGraphScale().totalSec);
+      if (target) askJump(target);
     });
     svg.addEventListener('mousemove', (e) => {
       if (!tooltip) return;
@@ -3242,7 +3315,8 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
     }
   }
 
-  function jumpToBlock(index, lapEndMs) {
+  // offsetSec: start this many seconds into the block (graph clicks); default the block start
+  function jumpToBlock(index, lapEndMs, offsetSec) {
     if (index < 0 || index >= state.parsedBlocks.length) return;
     setSprintWarning(false);
     if (state.workoutRunning && state.currentLapRecords.length > 0) {
@@ -3253,6 +3327,11 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
     state.stoppedNow = false; // a stop that goes on is counted from the new position
     const block = state.parsedBlocks[index];
     state.blockTimeLeft = block.duration;
+    const offset = Math.max(0, Math.min(block.duration - 1, Math.round(offsetSec || 0)));
+    if (offset) {
+      state.blockElapsed = offset;
+      state.blockTimeLeft = block.duration - offset;
+    }
 
     // Auto sprint gear (toggle): enter on sprint blocks, return to recovery gear afterwards.
     // When off, block changes never touch your gear.
@@ -4929,6 +5008,8 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
       ['btnDemo', startDemoTrainer],
       ['btnBtInfo', openBtInfo],
       ['btnBtInfoClose', closeBtInfo],
+      ['btnJumpOk', () => closeJumpDialog(true)],
+      ['btnJumpCancel', () => closeJumpDialog(false)],
       ['btnCopyFlag', copyFlagUrl],
       ['btnRideView', () => setRideView(true)],
       ['btnSetupView', () => setRideView(false)],
@@ -5021,6 +5102,7 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
     window.addEventListener('keydown', (e) => {
       const tag = e.target && e.target.tagName;
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+      if (document.querySelector('dialog[open]')) return; // keys belong to the open dialog
       if (e.code === 'ArrowUp') {
         e.preventDefault();
         shiftGear(1);
