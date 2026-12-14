@@ -38,6 +38,7 @@
     .rh-hero .rh-num { font-size: clamp(5rem, min(14vw, 26vh), 17rem); color: #fbbf24; }
     .rh-hero .rh-sub { font-size: clamp(1.2rem, min(2.4vw, 4vh), 2.4rem); }
     .rh-cad { color: #7dd3fc; }
+    .rh-interval-text { font-size: clamp(0.85rem, min(1.25vw, 2.2vh), 1.25rem); color: #94a3b8; line-height: 1.25; margin-top: 0.6rem; }
     .rh-hero .rh-desc { font-size: clamp(1rem, min(1.8vw, 3vh), 1.8rem); color: #94a3b8; margin-top: 0.6rem; line-height: 1.25; }
     .rh-peak { color: #fda4af; margin-top: 0.15rem; }
     .rh-progress { height: 0.45rem; background: #1e293b; border-radius: 9999px; margin-top: 0.6rem; overflow: hidden; }
@@ -156,6 +157,7 @@
           <div class="rh-label"><span id="rhIntervalLabel">Interval</span> <span id="rhBlock" class="rh-badge">1/1</span></div>
           <div id="rhTimer" class="rh-num">00:00</div>
           <div class="rh-progress"><div id="rhProgress"></div></div>
+          <div id="rhIntervalText" class="rh-sub rh-interval-text"></div>
         </div>
         <div id="rhGearTile" class="rh-tile">
           <div class="rh-label"><span id="rhGearLabel">Gear</span> <span id="rhMax" class="rh-badge hidden" style="color:#fcd34d;border-color:#b45309">MAX</span></div>
@@ -166,8 +168,8 @@
       <div id="rhHeroTile" class="rh-tile rh-hero">
         <div class="rh-label" style="justify-content:center">Target RPE</div>
         <div id="rhRpe" class="rh-num">&mdash;</div>
-        <div id="rhRef" class="rh-sub">&mdash;</div>
         <div id="rhRpeDesc" class="rh-sub rh-desc"></div>
+        <div id="rhRef" class="rh-sub">&mdash;</div>
       </div>
       <div class="rh-col rh-col-3">
         <div class="rh-tile">
@@ -1461,6 +1463,23 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
     return RPE_FEEL.find(([max]) => n <= max)[1];
   }
 
+  // The current interval's text under its timer: shrinks a long text until the tile holds all of it
+  function fitIntervalText(text) {
+    const el = byId('rhIntervalText');
+    const tile = byId('rhIntervalTile');
+    if (!el || !tile) return;
+    const key = `${text}|${window.innerWidth}x${window.innerHeight}`;
+    if (el.dataset.fit === key) return;
+    el.dataset.fit = key;
+    el.textContent = text;
+    el.style.fontSize = '';
+    let px = parseFloat(getComputedStyle(el).fontSize);
+    while (tile.scrollHeight > tile.clientHeight + 1 && px > 9) {
+      px -= 1;
+      el.style.fontSize = `${px}px`;
+    }
+  }
+
   // Ride view tiles. Everything is read from state, so this can be called from any
   // place that changes a value; it does nothing while Setup view is showing.
   function renderRideHud() {
@@ -1493,6 +1512,7 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
     const rpeNow = block ? currentTargetRpe(block, state.blockElapsed) : '';
     const ramp = rampRpeRange(block);
     setText('rhRpeDesc', block && !block.isErg ? rpeDescription(rpeNow) : '');
+    fitIntervalText(block ? block.description : '');
     if (block && block.isErg) {
       setText('rhRpe', 'ERG');
       setText('rhRef', block.isRamp ? `Ramp ${block.rampStartWatts}→${block.targetWatts} W` : `Locked to ${block.targetWatts} W`);
