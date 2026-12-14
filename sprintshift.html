@@ -169,7 +169,6 @@
         <div class="rh-label" style="justify-content:center">Target RPE</div>
         <div id="rhRpe" class="rh-num">&mdash;</div>
         <div id="rhRpeDesc" class="rh-sub rh-desc"></div>
-        <div id="rhRamp" class="rh-sub hidden"></div>
         <div id="rhRef" class="rh-sub">&mdash;</div>
       </div>
       <div class="rh-col rh-col-3">
@@ -1511,13 +1510,7 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
       hero.classList.toggle('rh-erg', !!(block && block.isErg));
     }
     const rpeNow = block ? currentTargetRpe(block, state.blockElapsed) : '';
-    const ramp = rampRpeRange(block);
     setText('rhRpeDesc', block && !block.isErg ? rpeDescription(rpeNow) : '');
-    const rampEl = byId('rhRamp');
-    if (rampEl) {
-      rampEl.textContent = ramp && !block.isErg ? `Ramp RPE ${ramp.from}→${ramp.to}` : '';
-      rampEl.classList.toggle('hidden', !rampEl.textContent);
-    }
     fitIntervalText(block ? block.description : '');
     if (block && block.isErg) {
       setText('rhRpe', 'ERG');
