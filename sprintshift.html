@@ -1997,39 +1997,18 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
   }
 
   // --- Effort / target inference ---
-  const SPRINT_WORDS = /\bsprints?\b|all[\s-]*out|\bmax(?:imal|imum)?\s+effort|flat[\s-]*out|full[\s-]*gas/i;
+  const SPRINT_WORDS = /\bsprints?\b|all[\s-]*out|\bmax(?:imal|imum)?\s+effort|\bmaximal\b(?!\s+aerobic)|neuromuscular|flat[\s-]*out|full[\s-]*gas/i;
   const NO_SPRINT = /\b(?:without|no|not|avoid)\s+(?:a\s+|any\s+)?sprint/i;
   // "easy spin after each sprint", "rest between sprints": the text points at a sprint, it isn't one
   const SPRINT_REF = /\b(?:after|between|before|following|from|post)\s+(?:each\s+|every\s+|the\s+|a\s+|all\s+|your\s+)?sprints?\b/gi;
   const RAMP_WORDS = /progressive|\bramp|gradual|\bbuild(?:ing|s)?\s+(?:up|to|from)|increas/i;
-  const ZONE_TARGETS = { 1: [0.55, '2-3'], 2: [0.68, '3-4'], 3: [0.85, '5-6'], 4: [1.00, '7-8'], 5: [1.20, '8-9'], 6: [1.50, '9'] };
-  const EFFORT_KEYWORDS = [
-    [/\bvo2|maximal\s+aerobic|\bmap\b/i, 'map', '8-9'],
-    [/\banaerobic\b/i, 1.40, '9'],
-    [/\bthreshold\b|\bat\s+ftp\b|\bftp\s+effort/i, 1.00, '7-8'],
-    [/sweet\s*spot|\bsst\b/i, 0.90, '6-7'],
-    [/\btempo\b/i, 0.85, '5-6'],
-    [/\bhard\b|\bstrong\b/i, 1.05, '7-8'],
-    [/\bmoderate\b|\bsteady\b|\bmedium\b/i, 0.75, '4-5'],
-    [/\bendurance\b|\baerobic\b|\blit\b|low[\s-]intensity/i, 0.68, '3-4'],
-    [/\b(?:easy|light|recover(?:y|ing)?|rest|spin(?:ning)?|cool|off|soft|gentle)\b/i, 0.55, '2-3']
-  ];
-
-  function rpeForMult(m) {
-    if (m < 0.6) return '2-3';
-    if (m < 0.76) return '3-4';
-    if (m < 0.88) return '5-6';
-    if (m < 0.95) return '6-7';
-    if (m < 1.06) return '7-8';
-    if (m < 1.25) return '8-9';
-    return '9-10';
-  }
-
+  // A written RPE -> share of FTP, on the rider's scale (same targets as the words in TEXT_RPE)
   function multForRpe(r) {
-    const steps = [[2.5, 0.5], [3.25, 0.55], [4.5, 0.65], [5.5, 0.75], [6.5, 0.85], [7.5, 0.95], [8.5, 1.05], [9.4, 1.2]];
-    for (const [max, m] of steps) if (r <= max) return m;
+    const steps = [[2.25, 0.50], [2.75, 0.55], [3.25, 0.58], [3.75, 0.72], [4.5, 0.80], [5.5, 0.88], [7.5, 1.00], [9.4, 'map']];
+    for (const [max, m] of steps) if (r <= max) return m === 'map' ? parserCtx.mapRatio : m;
     return 1.5;
   }
+
 
   // Every RPE in the text, in order: "RPE 6", "RPE 3-4", "RPE 6/10", "6/10", "7-8/10"
   function findRpes(d) {
@@ -2054,6 +2033,65 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
 
   function explicitRpe(d) {
     return findRpes(d)[0] || null;
+  }
+
+  // Effort words -> RPE and power, on the rider's own scale (used when the text gives no number):
+  //   RPE 2   easy, nasal breathing, free talking/singing            50% FTP
+  //   RPE 3   upper zone 1, moderate, full sentences                  58%
+  //   RPE 3.5 up to upper zone 2 (75%)                                 72% (zone 2 / endurance 65%)
+  //   RPE 4   up to mid tempo (83%), somewhat hard, rhythmic breathing 80%
+  //   RPE 5   high tempo up to 90%, hard, stronger breathing          88%
+  //   RPE 6-7 threshold, harder to very hard, few words               100%
+  //   RPE 8-9 super hard, 1-3 words, fast unsteady breathing          MAP (anaerobic 140%, Z6 150%)
+  //   RPE 10  maximal, neuromuscular                                  sprint reference
+  // Listed most specific first, so "very hard" is read before "hard" and "very easy" before "easy".
+  // mult null = no power target of its own (sprints use the sprint reference); rpe '' = power only.
+  const zoneRe = (n) => `\\b(?:zone|z|level)\\s*${n}\\b|\\bl${n}\\b`;
+  const TEXT_RPE = [
+    [/super[\s-]*hard|very\s+very\s+hard|extremely\s+hard|\b(?:1|one)\s*(?:-|–|to)\s*(?:3|three)\s+words|fast,?\s+(?:and\s+)?unsteady\s+breathing/gi, '8-9', 'map'],
+    [/very\s+hard|\bharder\b|few\s+words|short\s+phrases|heavy\s+(?:but\s+)?controlled\s+breathing/gi, '6-7', 1.00],
+    [/somewhat\s+hard|mid(?:dle)?[\s-]+tempo|deep(?:er)?\s+(?:but\s+)?rhythmic\s+breathing/gi, '4', 0.80],
+    [/high[\s-]+tempo|strong(?:er)?\s+breathing/gi, '5', 0.88],
+    [new RegExp(`\\b(?:upper|top(?:\\s+of)?)\\s+(?:end\\s+of\\s+)?(?:${zoneRe(2)})`, 'gi'), '3.5', 0.72],
+    [new RegExp(`\\b(?:upper|top(?:\\s+of)?)\\s+(?:end\\s+of\\s+)?(?:${zoneRe(1)})|full\\s+sentences`, 'gi'), '3', 0.58],
+    [/very\s+easy|nasal\s+breathing|free(?:ly)?\s+talk\w*|\bsing(?:ing)?\b/gi, '2', 0.50],
+    [new RegExp(`\\bmax(?:imal|imum)?\\b(?!\\s+aerobic)|all[\\s-]*out|neuromuscular|flat[\\s-]*out|full[\\s-]*gas|\\bsprints?\\b|${zoneRe(7)}`, 'gi'), '10', null],
+    [new RegExp(`\\bvo2|maximal\\s+aerobic|\\bmap\\b|${zoneRe(5)}`, 'gi'), '8-9', 'map'],
+    [/\banaerobic\b/gi, '8-9', 1.40],
+    [new RegExp(zoneRe(6), 'gi'), '8-9', 1.50],
+    [new RegExp(`\\bthreshold\\b|\\bvt2\\b|\\bat\\s+ftp\\b|\\bftp\\s+effort|${zoneRe(4)}`, 'gi'), '6-7', 1.00],
+    [/\bhard\b|\bstrong\b|sweet\s*spot|\bsst\b/gi, '5', 0.88],
+    [new RegExp(`\\btempo\\b|\\bvt1\\b|${zoneRe(3)}`, 'gi'), '4', 0.80],
+    [/\bmoderate\b/gi, '3', 0.58],
+    [new RegExp(`${zoneRe(2)}|\\bendurance\\b|\\baerobic\\b|\\blit\\b|low[\\s-]intensity`, 'gi'), '3-3.5', 0.65],
+    [new RegExp(zoneRe(1), 'gi'), '2-3', 0.55],
+    [/\b(?:easy|light|gentle|soft|recover(?:y|ing)?|rest|cool(?:[\s-]?down)?|off)\b/gi, '2', 0.50],
+    [/\bsteady\b|\bmedium\b/gi, '', 0.75]
+  ];
+  const rpeLevel = (r) => (r ? parseFloat(r.split('-').pop()) : 3.7); // power-only words sit near 0.75 FTP
+
+  // What the wording describes: { rpe, mult, startRpe, startMult }. A steady block takes its hardest
+  // term; a ramp ("from easy to hard") goes from its first term to its last. null without effort words.
+  function textEffort(d, isRamp) {
+    const hits = [];
+    for (const [re, rpe, mult] of TEXT_RPE) {
+      for (const m of d.matchAll(re)) {
+        const end = m.index + m[0].length;
+        if (!hits.some((h) => m.index < h.end && end > h.start)) hits.push({ start: m.index, end, rpe, mult });
+      }
+    }
+    if (!hits.length) return null;
+    const multOf = (h) => (h.mult === 'map' ? parserCtx.mapRatio : h.mult);
+    if (isRamp) {
+      hits.sort((a, b) => a.start - b.start);
+      const first = hits[0];
+      const last = hits[hits.length - 1];
+      if (rpeLevel(last.rpe) > rpeLevel(first.rpe)) {
+        return { rpe: first.rpe && last.rpe ? `${first.rpe}→${last.rpe}` : last.rpe, mult: multOf(last), startMult: multOf(first) };
+      }
+    }
+    const top = hits.reduce((a, b) => (rpeLevel(b.rpe) > rpeLevel(a.rpe) ? b : a));
+    return { rpe: top.rpe, mult: multOf(top), startMult: null };
   }
 
   // "Start at RPE 1-2 ... ease up towards RPE 3": an RPE that rises within one block
@@ -2104,20 +2142,10 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
       startMult = null;
     }
 
-    // 2. Zones and keywords
-    let wordMult = null;
-    let wordRpe = null;
-    if (zoneNum && ZONE_TARGETS[zoneNum]) {
-      [wordMult, wordRpe] = ZONE_TARGETS[zoneNum];
-    } else {
-      for (const [re, m, r] of EFFORT_KEYWORDS) {
-        if (re.test(d)) {
-          wordMult = m === 'map' ? parserCtx.mapRatio : m;
-          wordRpe = r;
-          break;
-        }
-      }
-    }
+    // 2. Effort words and zones, on the rider's scale (sprint references are not sprints)
+    const words = textEffort(sprintText, isRamp);
+    const wordMult = words ? words.mult : null;
+    if (mult === null && isRamp && words && words.startMult !== null) startMult = words.startMult;
 
     // 3. Explicit RPE; a rising RPE ("RPE 1-2 ... towards RPE 3") targets where it ends up
     const rpes = findRpes(d);
@@ -2125,9 +2153,10 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
     const lastRpe = rpes[rpes.length - 1];
     const rpeRise = !isSprint && rpes.length > 1 && lastRpe.avg > rpe.avg && RPE_RISE_WORDS.test(d);
 
+    // Power: written watts/% first, then a written RPE, then the wording
     if (mult === null && rpeRise) mult = multForRpe(lastRpe.avg);
-    if (mult === null) mult = wordMult;
     if (mult === null && rpe) mult = multForRpe(rpe.avg);
+    if (mult === null) mult = wordMult;
     const hasIntensity = mult !== null || isSprint || isRamp;
     if (mult === null) mult = isRamp ? 1.12 : fallback.mult;
 
@@ -2139,11 +2168,11 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
     else if (isRamp) zone = 'tempo';
     else zone = mult < 0.76 ? 'easy' : mult < 0.95 ? 'tempo' : 'hard';
 
-    // Numbers beat words for the RPE too; hard %MAP efforts (85%+) are VO2-type work
-    const numericRpe = numeric ? (pctScale !== 1 && !wOne && mult / pctScale >= 0.85 ? '8-9' : rpeForMult(mult)) : null;
-    // Only an RPE written in the text; nothing is guessed from power or wording
+    // An RPE written in the text wins; otherwise the wording ("easy", "threshold", "few words")
+    // on the rider's scale. Nothing is guessed from power.
     const targetRpe = (rpeRise ? `${rpe.text}→${lastRpe.text}` : null)
       || (rpe && rpe.text)
+      || (isSprint ? '10' : (words && words.rpe))
       || fallback.keepRpe
       || '';
 
@@ -2552,8 +2581,8 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
         const easyAt = line.search(/\b(?:easy|rest|recover\w*|spin\w*|between)\b/i);
         const sprintRpe = findRpes(easyAt >= 0 ? line.slice(0, easyAt) : line)[0];
         const easyRpe = easyAt >= 0 ? findRpes(line.slice(easyAt))[0] : null;
-        const easyEffort = { targetWatts: Math.round(ftp * 0.55), targetRpe: easyRpe ? easyRpe.text : '', isErg: false, zone: 'easy' };
-        const sprintEffort = { targetWatts: parserCtx.sprintWatts, targetRpe: sprintRpe ? sprintRpe.text : '', isErg: false, zone: 'sprint', isSprint: true };
+        const easyEffort = { targetWatts: Math.round(ftp * 0.50), targetRpe: easyRpe ? easyRpe.text : '2', isErg: false, zone: 'easy' };
+        const sprintEffort = { targetWatts: parserCtx.sprintWatts, targetRpe: sprintRpe ? sprintRpe.text : '10', isErg: false, zone: 'sprint', isSprint: true };
 
         // Easy time between sprints: "(one every 30 seconds)", "30s easy between", "with 45 sec rest".
         // Without such a phrase the sprints are spread evenly over the block.
@@ -2826,7 +2855,7 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
     const autoSprint = isToggleOn('autoSprintToggle');
     container.innerHTML = state.parsedBlocks.map((b, idx) => {
       const isActive = idx === state.currentBlockIndex;
-      const borderClass = zoneColors[b.zone] || zoneColors.easy;
+      const borderClass = zoneColors[blockQueueZone(b)] || zoneColors.easy;
       const activeRing = isActive ? 'ring-1 ring-blue-500 bg-slate-900' : '';
       const modeBadge = b.isErg
         ? `<span class="text-[10px] px-1.5 py-0.2 rounded bg-indigo-500/20 text-indigo-300 font-bold">ERG ${b.targetWatts}W</span>`
@@ -2862,24 +2891,51 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
     });
   }
 
+  // The RPE a block asks for as one number: "6-7" -> 6.5, a ramp "2→5" -> where it ends; null if none
+  function blockRpeValue(b) {
+    const t = String((b && b.targetRpe) || '').split('→').pop();
+    const n = t.split(/\s*[-–]\s*/).map(parseFloat).filter((v) => !isNaN(v));
+    return n.length ? n.reduce((a, v) => a + v, 0) / n.length : null;
+  }
+
+  // Graph colour for a planned block: by its RPE on the rider's scale, by power when it has none
+  //   RPE <3 Z1 · 3-3.5 Z2 · 4-5 Z3 tempo · 6-7 Z4 threshold · 8-9 Z5 · 10 sprint
+  function getBlockZoneStyle(b, ftp) {
+    const r = blockRpeValue(b);
+    if (b.isSprint || r === null) return getPowerZoneStyle(b.targetWatts, ftp, b.isSprint);
+    if (r >= 10) return ZONE_STYLES.sprint;
+    if (r >= 8) return ZONE_STYLES.z5;
+    if (r >= 6) return ZONE_STYLES.z4;
+    if (r >= 4) return ZONE_STYLES.z3;
+    if (r >= 3) return ZONE_STYLES.z2;
+    return ZONE_STYLES.z1;
+  }
+
+  // Queue row colour (easy / tempo / hard / sprint), by RPE like the graph
+  function blockQueueZone(b) {
+    const r = blockRpeValue(b);
+    if (b.isSprint) return 'sprint';
+    if (r === null) return b.zone;
+    return r >= 10 ? 'sprint' : r >= 6 ? 'hard' : r >= 4 ? 'tempo' : 'easy';
+  }
+
+  const ZONE_STYLES = {
+    sprint: { zone: 'Z6/Sprint', fill: '#dc2626', stroke: '#f87171' }, // Deep Red (highest zone)
+    z5: { zone: 'Z5 VO2', fill: '#f43f5e', stroke: '#fb7185' },        // Rose-Red
+    z4: { zone: 'Z4 Threshold', fill: '#f97316', stroke: '#fb923c' },  // Orange
+    z3: { zone: 'Z3 Tempo', fill: '#facc15', stroke: '#fde047' },      // Yellow/Amber
+    z2: { zone: 'Z2 Endurance', fill: '#10b981', stroke: '#34d399' },  // Emerald
+    z1: { zone: 'Z1 Recovery', fill: '#64748b', stroke: '#94a3b8' }    // Slate
+  };
+
   function getPowerZoneStyle(watts, ftp, isSprint = false) {
     const ratio = ftp > 0 ? watts / ftp : 0.65;
-    if (isSprint || ratio >= 1.35) {
-      return { zone: 'Z6/Sprint', fill: '#dc2626', stroke: '#f87171' }; // Deep Red (highest zone)
-    }
-    if (ratio >= 1.06) {
-      return { zone: 'Z5 VO2', fill: '#f43f5e', stroke: '#fb7185' }; // Rose-Red
-    }
-    if (ratio >= 0.91) {
-      return { zone: 'Z4 Threshold', fill: '#f97316', stroke: '#fb923c' }; // Orange
-    }
-    if (ratio >= 0.76) {
-      return { zone: 'Z3 Tempo', fill: '#facc15', stroke: '#fde047' }; // Yellow/Amber
-    }
-    if (ratio >= 0.56) {
-      return { zone: 'Z2 Endurance', fill: '#10b981', stroke: '#34d399' }; // Emerald
-    }
-    return { zone: 'Z1 Recovery', fill: '#64748b', stroke: '#94a3b8' }; // Slate
+    if (isSprint || ratio >= 1.35) return ZONE_STYLES.sprint;
+    if (ratio >= 1.06) return ZONE_STYLES.z5;
+    if (ratio >= 0.91) return ZONE_STYLES.z4;
+    if (ratio >= 0.76) return ZONE_STYLES.z3;
+    if (ratio >= 0.56) return ZONE_STYLES.z2;
+    return ZONE_STYLES.z1;
   }
 
   // --- POWER PROFILE GRAPH ---
@@ -2926,7 +2982,7 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
       const x = (cursorSec / totalSec) * W;
       const w = Math.max(1.5, (b.duration / totalSec) * W);
       const isActive = idx === state.currentBlockIndex;
-      const style = getPowerZoneStyle(b.targetWatts, ftp, b.isSprint);
+      const style = getBlockZoneStyle(b, ftp);
       const opacity = isActive ? '1' : '0.82';
       const strokeAttr = isActive ? `stroke="#ffffff" stroke-width="2"` : `stroke="${style.stroke}" stroke-width="0.6"`;
 
@@ -3066,7 +3122,7 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
       }
       const ftp = getFtp();
       const pctFtp = Math.round((b.targetWatts / ftp) * 100);
-      const st = getPowerZoneStyle(b.targetWatts, ftp, b.isSprint);
+      const st = getBlockZoneStyle(b, ftp);
       tooltip.textContent = `${st.zone} • ${formatDuration(b.duration)} • ~${b.targetWatts}W (${pctFtp}% FTP)${b.targetRpe ? ` • RPE ${b.targetRpe}` : ''}`;
       tooltip.classList.remove('hidden');
       if (wrap) {

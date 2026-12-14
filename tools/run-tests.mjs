@@ -127,18 +127,18 @@ check('Bullets and list numbering are ignored', durations(parse('- 10 min easy\n
 check('Notation: 4\', 0:30, 10:00, 1h 30min, 1.5 min, 2½ min, ranges, number words, hours',
   durations(parse('4\' easy\n0:30 hard\n10:00 easy\n1h 30min zone 2\n1.5 min hard\n2½ min easy\n5-10 min easy\nTen minutes easy\n2 hours zone 2\n10\'30" hard')),
   [240, 30, 600, 5400, 90, 150, 600, 600, 7200, 630]);
-check('Same-line rest: "8 x 1 min hard, 1 min easy"', shape(parse('8 x 1 min hard, 1 min easy')), '60h 60e 60h 60e 60h 60e 60h 60e 60h 60e 60h 60e 60h 60e 60h');
+check('Same-line rest: "8 x 1 min hard, 1 min easy"', shape(parse('8 x 1 min hard, 1 min easy')), '60t 60e 60t 60e 60t 60e 60t 60e 60t 60e 60t 60e 60t 60e 60t');
 check('Same-line rest: "6 x 6s sprints with 2 min rest"', shape(parse('6 x 6s sprints with 2 min rest')), '6s 120e 6s 120e 6s 120e 6s 120e 6s 120e 6s');
 check('Same-line rest: "w/", "/", "-" and on/off', [
   shape(parse('3x4min @ 90% MAP w/ 3min recovery')),
   shape(parse('4 x 0:30 all out / 4:30 easy')),
   shape(parse('2x4min hard - 3 min easy')),
   shape(parse('3x(30s on / 30s off)'))
-], ['240h 180e 240h 180e 240h', '30s 270e 30s 270e 30s 270e 30s', '240h 180e 240h', '30h 30e 30h 30e 30h']);
+], ['240h 180e 240h 180e 240h', '30s 270e 30s 270e 30s 270e 30s', '240t 180e 240t', '30h 30e 30h 30e 30h']);
 check('40/20 notation and suffix reps ("4 min @ 110% x3")', [shape(parse('3 x 40/20')), shape(parse('4 min @ 110% x3'))], ['40h 20e 40h 20e 40h', '240h 240h 240h']);
 check('Over-unders keep both parts as work', shape(parse('2 x (2 min @ 110%, 1 min @ 120%)')), '120h 60h 120h 60h');
 check('Sets with rest between reps and between sets', shape(parse('2 x (3 x 1 min hard, 1 min easy), 5 min rest between sets')),
-  '60h 60e 60h 60e 60h 300e 60h 60e 60h 60e 60h');
+  '60t 60e 60t 60e 60t 300e 60t 60e 60t 60e 60t');
 check('"3 sets of 8 x 40/20" = 24 reps', parse('3 sets of 8 x 40/20').filter((b) => b.setId).length, 24);
 
 check('Headers with the block on the same line', parse('Warm up: 15 min easy\nMain: 3 x 10 min sweet spot, 5 min rest between\nCool down: 10 min easy').map((b) => [b.section, b.duration]),
@@ -146,17 +146,17 @@ check('Headers with the block on the same line', parse('Warm up: 15 min easy\nMa
 check('"Warmup 15 min" / "Cooldown 10 min" become blocks', durations(parse('Warmup 15 min\nCooldown 10 min')), [900, 600]);
 check('"WARM-UP 20 min" followed by its lines is only a summary', durations(parse('WARM-UP 20 min\n10 min easy\n10 min tempo')), [600, 600]);
 
-check('Rest line without a MAIN SET header still applies', shape(parse('3 x 4 min hard\nBetween reps: 6 min easy')), '240h 360e 240h 360e 240h');
+check('Rest line without a MAIN SET header still applies', shape(parse('3 x 4 min hard\nBetween reps: 6 min easy')), '240t 360e 240t 360e 240t');
 check('Rest line variants', [
   shape(parse('3 x 4 min hard\nRest 6 min between reps')),
   shape(parse('3 x 4 min hard\n6 min easy between each rep')),
   shape(parse('Between reps: 2 min easy\n3 x 4 min hard'))
-], ['240h 360e 240h 360e 240h', '240h 360e 240h 360e 240h', '240h 120e 240h 120e 240h']);
+], ['240t 360e 240t 360e 240t', '240t 360e 240t 360e 240t', '240t 120e 240t 120e 240t']);
 check('Each set keeps its own rest line', shape(parse('MAIN SET\n2 x 4 min hard\nBetween reps: 3 min easy\n3 x 1 min @ 120%\nBetween reps: 1 min easy')),
-  '240h 180e 240h 60h 60e 60h 60e 60h');
+  '240t 180e 240t 60h 60e 60h 60e 60h');
 
 check('Targets: hard, Z2/Z3, sweet spot, RPE 6/10, watts, watt range', parse('1 min hard\n1 min Z2\n1 min Z3\n1 min sweet spot\n1 min at 6/10\n1 min @ 200W\n1 min Z2 (200-220W)').map((b) => [b.zone, b.targetWatts, b.targetRpe]),
-  [['hard', 315, ''], ['easy', 204, ''], ['tempo', 255, ''], ['tempo', 270, ''], ['tempo', 255, '6'], ['easy', 200, ''], ['easy', 210, '']]);
+  [['tempo', 264, '5'], ['easy', 195, '3-3.5'], ['tempo', 240, '4'], ['tempo', 264, '5'], ['hard', 300, '6'], ['easy', 200, ''], ['easy', 210, '3-3.5']]);
 check('ERG reps use the written watts', parse('3x 10min @ 250 watts erg').map((b) => [b.isErg, b.targetWatts]), [[true, 250], [true, 250], [true, 250]]);
 check('Ramp with a watt range starts and ends at those watts', ((b) => [b.isRamp, b.rampStartWatts, b.targetWatts])(parse('10 min ramp from 150 to 300W')[0]), [true, 150, 300]);
 
@@ -200,7 +200,7 @@ check('PDF sprint workout: one hour, nothing ignored, warm-up exactly 20 min', [
 check('PDF sprint workout: wrapped "(one every / 30 seconds)" keeps 30s gaps', durations(sw.slice(3, 9)), [6, 30, 6, 30, 6, 42]);
 check('PDF sprint workout: main set = 2 x 4 sprints, 90s @ 50W between reps, 15 min @ RPE 3 between sets',
   sw.filter((b) => b.section === 'MAIN SET').map((b) => (b.isSprint ? 's' : `${b.duration}/${b.targetWatts}/${b.targetRpe}`)).join(' '),
-  's 90/50/ s 90/50/ s 90/50/ s 900/165/3 s 90/50/ s 90/50/ s 90/50/ s');
+  's 90/50/2 s 90/50/2 s 90/50/2 s 900/174/3 s 90/50/2 s 90/50/2 s 90/50/2 s');
 check('"Effort:" note applies to the set above it', [sw.find((b) => b.isMainRep).description, parse('3 x 10 min\nEffort: RPE 6').map((b) => b.targetRpe)],
   ['Set 1/2 · Sprint 1/4: sprints · maximal, all-out', ['6', '6', '6']]);
 const sessSkipped = [];
@@ -210,8 +210,8 @@ Between sets: 15 minutes steady at VT1, the top of your LIT range (RPE 4).
 Cool-down: 10 minutes easy spin`, FTP, { skipped: sessSkipped, mapWatts: 345, sprintWatts: 840 });
 check('"Main Session" heading + "90s easy after each sprint": recovery is not a sprint and follows every sprint',
   [sessSkipped, sess.filter((b) => b.section === 'MAIN SET').map((b) => (b.isSprint ? 's' : `${b.duration}/${b.targetWatts}`)).join(' ')],
-  [[], 's 90/50 s 90/50 s 90/50 s 90/50 900/225 s 90/50 s 90/50 s 90/50 s 90/50']);
-check('Wrapped line ending in a comma is joined', shape(parse('3 x 1 min hard,\n1 min easy')), '60h 60e 60h 60e 60h');
+  [[], 's 90/50 s 90/50 s 90/50 s 90/50 900/240 s 90/50 s 90/50 s 90/50 s 90/50']);
+check('Wrapped line ending in a comma is joined', shape(parse('3 x 1 min hard,\n1 min easy')), '60t 60e 60t 60e 60t');
 check('Open-ended text no longer swallows numbered lines', total(parse('1. 10 min easy\n2. 4 x 4 min hard')), 600 + 4 * 240);
 
 const rpeOfAll = (t) => app.buildBlocksFromText(t, FTP).map((b) => b.targetRpe);
@@ -221,7 +221,15 @@ check('Ramp: "from 150W gradually to 250W"', rampOf('10 min from 150W gradually 
 check('Ramp: "starting at 150W and gradually increasing to 250W"', rampOf('10 min starting at 150W and gradually increasing to 250W'), [true, 150, 250]);
 check('Ramp: "gradually, start at 60% and finish at 85%"', rampOf('10 min gradually, start at 60% and finish at 85%'), [true, 180, 255]);
 check('Ramp: adjacent "gradual 150-250W" still works', rampOf('10 min gradual 150-250W'), [true, 150, 250]);
-check('No RPE written: none is guessed (ramp, sprint, steady)', rpeOfAll('10 min gradual 150W to 250W\n4 x 30s sprint, 2 min easy\n10 min tempo'), ['', '', '', '', '', '', '', '', '']);
+check('No RPE written: taken from the wording, never from watts (ramp, sprint, steady)', rpeOfAll('10 min gradual 150W to 250W\n4 x 30s sprint, 2 min easy\n10 min tempo'), ['', '10', '2', '10', '2', '10', '2', '10', '4']);
+check('Words -> RPE on the rider scale', rpeOfAll(['10 min very easy, nasal breathing', '10 min upper zone 1, full sentences', '10 min upper zone 2', '10 min somewhat hard',
+  '10 min high tempo', '10 min at threshold', '10 min very hard, few words', '3 min super hard', '10 min all-out, neuromuscular', '10 min progressive from easy to hard',
+  '10 min steady', '4 min at maximal aerobic power'].join('\n')), ['2', '3', '3.5', '4', '5', '6-7', '6-7', '8-9', '10', '2→5', '', '8-9']);
+check('Words -> watts on the rider scale (FTP 300, MAP 345)', app.buildBlocksFromText(['10 min very easy', '10 min upper zone 1', '10 min zone 2', '10 min upper zone 2',
+  '10 min somewhat hard', '10 min tempo', '10 min high tempo', '10 min hard', '10 min very hard', '10 min threshold', '3 min super hard', '1 min anaerobic', '10 min steady', '10 min neuromuscular'].join('\n'), FTP, { mapWatts: 345, sprintWatts: 840 }).map((b) => b.targetWatts),
+  [150, 174, 195, 216, 240, 240, 264, 264, 300, 300, 345, 420, 225, 840]);
+check('A written RPE sets the same watts as its words', app.buildBlocksFromText('10 min RPE 2\n10 min RPE 4\n10 min RPE 5\n10 min RPE 6-7\n10 min RPE 8', FTP, { mapWatts: 345 }).map((b) => b.targetWatts), [150, 240, 264, 300, 345]);
+check('A written RPE beats the wording', rpeOfAll('10 min easy RPE 3\n15 min steady at VT1 (RPE 4)'), ['3', '4']);
 check('Steady range is not a ramp', rampOf('10 min 180-220W steady'), [false, undefined, 200]);
 
 // Per-interval target RPE
@@ -251,7 +259,7 @@ Hill: RPE 9`, FTP, { skipped: sk });
   check('Label RPEs: ramp, reps, recoveries, set rest, by word, by section', [lb.map((b) => b.targetRpe), sk],
     [['3→6', '8', '2', '8', '1-2', '8', '2', '8', '6', '2'], ['Hill: RPE 9']]);
   check('Label RPE: "Main set reps" only touches the main set', rpeOfAll('WARM-UP\n2 x 1 min hard, 1 min easy\nMAIN SET\n2 x 1 min hard, 1 min easy\nMain set reps: RPE 9'),
-    ['', '', '', '9', '', '9']);
+    ['5', '2', '5', '9', '2', '9']);
 }
 
 // ERG by label, or in the note line under an interval
@@ -273,7 +281,7 @@ Cool-down: ERG at 50%
 Hill: ERG`, FTP, { skipped: sk });
   check('ERG labels: only the named parts switch to ERG, at the given watts',
     [eb.map((b) => [b.isErg, b.targetWatts, b.targetRpe]), sk],
-    [[[true, 250, ''], [true, 300, '8'], [true, 150, ''], [true, 300, '8'], [true, 240, ''], [false, 840, ''], [true, 150, ''], [false, 840, ''], [true, 150, '']], ['Hill: ERG']]);
+    [[[true, 250, ''], [true, 300, '8'], [true, 150, '2'], [true, 300, '8'], [true, 240, '4'], [false, 840, '10'], [true, 150, '2'], [false, 840, '10'], [true, 150, '2']], ['Hill: ERG']]);
   check('ERG label keeps a ramp ramping', [eb[0].isRamp, eb[0].rampStartWatts], [true, 150]);
 }
 
