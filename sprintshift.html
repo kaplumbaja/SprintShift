@@ -2036,6 +2036,7 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
   }
 
   // Effort words -> RPE and power, on the rider's own scale (used when the text gives no number):
+  //   RPE 1   very easy (beats the other easy words)                 50% FTP
   //   RPE 2   easy, nasal breathing, free talking/singing            50% FTP
   //   RPE 3   upper zone 1, moderate, full sentences                  58%
   //   RPE 3.5 up to upper zone 2 (75%)                                 72% (zone 2 / endurance 65%)
@@ -2054,7 +2055,8 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
     [/high[\s-]+tempo|strong(?:er)?\s+breathing/gi, '5', 0.88],
     [new RegExp(`\\b(?:upper|top(?:\\s+of)?)\\s+(?:end\\s+of\\s+)?(?:${zoneRe(2)})`, 'gi'), '3.5', 0.72],
     [new RegExp(`\\b(?:upper|top(?:\\s+of)?)\\s+(?:end\\s+of\\s+)?(?:${zoneRe(1)})|full\\s+sentences`, 'gi'), '3', 0.58],
-    [/very\s+easy|nasal\s+breathing|free(?:ly)?\s+talk\w*|\bsing(?:ing)?\b/gi, '2', 0.50],
+    [/very\s+easy/gi, '1', 0.50],
+    [/nasal\s+breathing|free(?:ly)?\s+talk\w*|\bsing(?:ing)?\b/gi, '2', 0.50],
     [new RegExp(`\\bmax(?:imal|imum)?\\b(?!\\s+aerobic)|all[\\s-]*out|neuromuscular|flat[\\s-]*out|full[\\s-]*gas|\\bsprints?\\b|${zoneRe(7)}`, 'gi'), '10', null],
     [new RegExp(`\\bvo2|maximal\\s+aerobic|\\bmap\\b|${zoneRe(5)}`, 'gi'), '8-9', 'map'],
     [/\banaerobic\b/gi, '8-9', 1.40],
@@ -2090,7 +2092,9 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
         return { rpe: first.rpe && last.rpe ? `${first.rpe}→${last.rpe}` : last.rpe, mult: multOf(last), startMult: multOf(first) };
       }
     }
-    const top = hits.reduce((a, b) => (rpeLevel(b.rpe) > rpeLevel(a.rpe) ? b : a));
+    let top = hits.reduce((a, b) => (rpeLevel(b.rpe) > rpeLevel(a.rpe) ? b : a));
+    // "Very easy" is always RPE 1, even next to other easy words ("very easy, nasal breathing")
+    if (rpeLevel(top.rpe) <= 2) top = hits.find((h) => h.rpe === '1') || top;
     return { rpe: top.rpe, mult: multOf(top), startMult: null };
   }
 
