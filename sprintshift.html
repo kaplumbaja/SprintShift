@@ -27,15 +27,18 @@
     body.ride-mode #powerGraphWrapper { height: auto; flex: 1 1 0; min-height: 0; }
     #rideHud { flex: 0 0 auto; height: min(64vh, 40rem); display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.35fr) minmax(0, 1fr); gap: 0.75rem; }
     .rh-col { display: grid; grid-template-rows: minmax(0, 1fr) minmax(0, 1fr); gap: 0.75rem; min-height: 0; }
+    .rh-col-3 { grid-template-rows: minmax(0, 1.35fr) minmax(0, 1fr) minmax(0, 1fr); }
+    .rh-col-3 .rh-num { font-size: clamp(2.2rem, min(5.5vw, 9vh), 6.5rem); }
     .rh-tile { background: #0f172a; border: 1px solid #1e293b; border-radius: 1rem; padding: 0.8rem 1.2rem; min-width: 0; min-height: 0; overflow: hidden; display: flex; flex-direction: column; justify-content: center; transition: background-color .2s, border-color .2s; }
     .rh-label { font-size: clamp(0.8rem, 1.1vw, 1.05rem); font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: #94a3b8; display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; }
     .rh-num { font-weight: 900; line-height: 1; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; font-size: clamp(2.5rem, min(6vw, 11vh), 7.5rem); margin-top: 0.3rem; white-space: nowrap; }
     .rh-unit { font-size: 0.35em; font-weight: 700; color: #64748b; letter-spacing: 0; }
-    .rh-sub { font-size: clamp(1rem, min(1.7vw, 3vh), 1.6rem); font-weight: 600; color: #cbd5e1; margin-top: 0.4rem; font-variant-numeric: tabular-nums; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .rh-sub { font-size: clamp(1rem, min(1.7vw, 3vh), 1.6rem); font-weight: 600; color: #cbd5e1; margin-top: 0.4rem; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
     .rh-hero { align-items: center; text-align: center; }
     .rh-hero .rh-num { font-size: clamp(5rem, min(14vw, 26vh), 17rem); color: #fbbf24; }
     .rh-hero .rh-sub { font-size: clamp(1.2rem, min(2.4vw, 4vh), 2.4rem); }
-    .rh-cad { color: #7dd3fc; font-weight: 800; }
+    .rh-cad { color: #7dd3fc; }
+    .rh-peak { color: #fda4af; margin-top: 0.15rem; }
     .rh-progress { height: 0.45rem; background: #1e293b; border-radius: 9999px; margin-top: 0.6rem; overflow: hidden; }
     .rh-progress > div { height: 100%; width: 0; background: #34d399; border-radius: 9999px; transition: width .9s linear; }
     .rh-badge { font-size: 0.8rem; padding: 0.1rem 0.55rem; border-radius: 9999px; border: 1px solid #334155; color: #cbd5e1; letter-spacing: 0.04em; }
@@ -141,11 +144,16 @@
         <div id="rhRpe" class="rh-num">&mdash;</div>
         <div id="rhRef" class="rh-sub">&mdash;</div>
       </div>
-      <div class="rh-col">
+      <div class="rh-col rh-col-3">
         <div class="rh-tile">
           <div id="rhPowerLabel" class="rh-label">Power &middot; 3s</div>
           <div class="rh-num"><span id="rhPower">0</span><span class="rh-unit"> W</span></div>
-          <div class="rh-sub"><span class="rh-cad"><span id="rhCadence">0</span> rpm</span> &middot; <span id="rhPowerSub">Instant 0 W</span></div>
+          <div id="rhPowerSub" class="rh-sub">Instant 0 W</div>
+          <div id="rhPeak" class="rh-sub rh-peak hidden">Peak 0 W</div>
+        </div>
+        <div class="rh-tile">
+          <div class="rh-label">Cadence</div>
+          <div class="rh-num rh-cad"><span id="rhCadence">0</span><span class="rh-unit"> rpm</span></div>
         </div>
         <div class="rh-tile">
           <div class="rh-label">Heart rate</div>
@@ -1404,7 +1412,10 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
     const bigIsAvg = powerTile.main === 'avg3';
     setText('rhPowerLabel', bigIsAvg ? 'Power · 3s' : 'Power · instant');
     setText('rhPower', String(bigIsAvg ? avg : instant));
-    setText('rhPowerSub', `${bigIsAvg ? 'Instant' : '3s'} ${bigIsAvg ? instant : avg} W${powerTile.peak ? ` · peak ${powerTile.peak} W` : ''}`);
+    setText('rhPowerSub', `${bigIsAvg ? 'Instant' : '3s'} ${bigIsAvg ? instant : avg} W`);
+    setText('rhPeak', powerTile.peak ? `Peak ${powerTile.peak} W` : '');
+    const peakEl = byId('rhPeak');
+    if (peakEl) peakEl.classList.toggle('hidden', !powerTile.peak);
     setText('rhCadence', String(state.liveCadence || 0));
     setText('rhHr', state.liveHr ? String(state.liveHr) : '—');
 
