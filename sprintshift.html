@@ -42,7 +42,17 @@
     .rh-peak { color: #fda4af; margin-top: 0.15rem; }
     .rh-progress { height: 0.45rem; background: #1e293b; border-radius: 9999px; margin-top: 0.6rem; overflow: hidden; }
     .rh-progress > div { height: 100%; width: 0; background: #34d399; border-radius: 9999px; transition: width .9s linear; }
+    #rideBar { padding-top: 0.6rem; padding-bottom: 0.6rem; }
+    .rb-brand { font-size: clamp(1.2rem, 1.7vw, 1.75rem); }
+    .rb-dev { display: flex; align-items: center; gap: 0.5rem; font-size: clamp(1rem, 1.4vw, 1.5rem); font-weight: 800; }
+    .rb-dot { width: 0.8em; height: 0.8em; border-radius: 9999px; background: currentColor; }
+    .rb-dev.on { color: #34d399; }
+    .rb-dev.wait { color: #fbbf24; }
+    .rb-dev.off { color: #f43f5e; }
+    .rb-total { font-size: clamp(1.1rem, 1.6vw, 1.7rem); }
+    .rb-btn { padding: 0.55rem 1.1rem; font-size: clamp(0.85rem, 1.1vw, 1.1rem); }
     .rh-badge { font-size: 0.8rem; padding: 0.1rem 0.55rem; border-radius: 9999px; border: 1px solid #334155; color: #cbd5e1; letter-spacing: 0.04em; }
+    #rhBlock { font-size: clamp(1rem, min(1.7vw, 3vh), 1.6rem); font-weight: 800; color: #f1f5f9; padding: 0.1rem 0.7rem; font-variant-numeric: tabular-nums; }
     #rhGearTile.rh-sprint { background: #4c0519; border-color: #f43f5e; }
     #rhGearTile.rh-sprint .rh-label, #rhGearTile.rh-sprint .rh-sub { color: #fecdd3; }
     #rhGearTile.rh-erg { background: #1e1b4b; border-color: #6366f1; }
@@ -115,16 +125,16 @@
     <!-- Ride view top bar (only visible in ride view) -->
     <div id="rideBar" class="ride-only flex items-center justify-between gap-3 bg-slate-900/90 border border-slate-800 rounded-2xl px-4 py-2.5">
       <div class="flex items-center gap-4">
-        <span class="text-base font-extrabold tracking-tight text-white">SprintShift</span>
-        <span class="flex items-center gap-1.5 text-xs font-semibold text-slate-400"><span id="rideDotTrainer" class="w-2 h-2 rounded-full bg-blue-200"></span>Trainer</span>
-        <span class="flex items-center gap-1.5 text-xs font-semibold text-slate-400"><span id="rideDotClick" class="w-2 h-2 rounded-full bg-slate-500"></span>Click</span>
-        <span class="flex items-center gap-1.5 text-xs font-semibold text-slate-400"><span id="rideDotHr" class="w-2 h-2 rounded-full bg-slate-500"></span>HR</span>
+        <span class="rb-brand font-extrabold tracking-tight text-white">SprintShift</span>
+        <span id="rideDevTrainer" class="rb-dev off"><span class="rb-dot"></span>Trainer</span>
+        <span id="rideDevClick" class="rb-dev off"><span class="rb-dot"></span>Click</span>
+        <span id="rideDevHr" class="rb-dev off"><span class="rb-dot"></span>HR</span>
       </div>
       <div class="flex items-center gap-3">
-        <span id="rhTotal" class="text-sm font-semibold text-slate-300 tabular-nums">00:00 / 00:00 &bull; End --:--</span>
-        <button id="btnRidePause" type="button" title="Start / pause the workout" class="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 font-bold text-xs transition cursor-pointer">Start</button>
-        <button id="btnRideEnd" type="button" title="End the workout now and keep the ride for .FIT download" class="px-4 py-2 rounded-xl bg-slate-800 hover:bg-rose-950/60 border border-slate-700 text-rose-300 font-bold text-xs transition cursor-pointer">End</button>
-        <button id="btnSetupView" type="button" class="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 font-bold text-xs transition cursor-pointer">Setup view</button>
+        <span id="rhTotal" class="rb-total font-bold text-slate-200 tabular-nums">00:00 / 00:00 &bull; End --:--</span>
+        <button id="btnRidePause" type="button" title="Start / pause the workout" class="rb-btn rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 font-bold transition cursor-pointer">Start</button>
+        <button id="btnRideEnd" type="button" title="End the workout now and keep the ride for .FIT download" class="rb-btn rounded-xl bg-slate-800 hover:bg-rose-950/60 border border-slate-700 text-rose-300 font-bold transition cursor-pointer">End</button>
+        <button id="btnSetupView" type="button" class="rb-btn rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 font-bold transition cursor-pointer">Setup view</button>
       </div>
     </div>
 
@@ -1327,17 +1337,17 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
   // Per-device link status, reconnect bookkeeping and button/dot ids
   const links = {
     trainer: {
-      label: 'Smart Trainer', textId: 'btnTrainerText', dotId: 'trainerDot', discId: 'btnDisconnectTrainer', rideDotId: 'rideDotTrainer',
+      label: 'Smart Trainer', textId: 'btnTrainerText', dotId: 'trainerDot', discId: 'btnDisconnectTrainer', rideDevId: 'rideDevTrainer',
       idleText: 'Connect Trainer', idleDot: 'bg-blue-200', liveDot: 'bg-emerald-400 animate-pulse',
       manual: false, timer: null, attempt: 0, since: 0
     },
     click: {
-      label: 'Zwift Click', textId: 'btnClickText', dotId: 'clickDot', discId: 'btnDisconnectClick', rideDotId: 'rideDotClick',
+      label: 'Zwift Click', textId: 'btnClickText', dotId: 'clickDot', discId: 'btnDisconnectClick', rideDevId: 'rideDevClick',
       idleText: 'Connect Zwift Click', idleDot: 'bg-slate-500', liveDot: 'bg-emerald-400 animate-pulse',
       manual: false, timer: null, attempt: 0, since: 0
     },
     hr: {
-      label: 'Heart Rate Monitor', textId: 'btnHrText', dotId: 'hrDot', discId: 'btnDisconnectHr', rideDotId: 'rideDotHr',
+      label: 'Heart Rate Monitor', textId: 'btnHrText', dotId: 'hrDot', discId: 'btnDisconnectHr', rideDevId: 'rideDevHr',
       idleText: 'Connect HR', idleDot: 'bg-slate-500', liveDot: 'bg-rose-400 animate-pulse',
       manual: false, timer: null, attempt: 0, since: 0
     }
@@ -1354,8 +1364,9 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
     }
     const dot = status === 'connected' ? link.liveDot : status === 'reconnecting' ? 'bg-amber-400 animate-pulse' : link.idleDot;
     if (dotEl) dotEl.className = `w-2 h-2 rounded-full ${dot}`;
-    const rideDotEl = byId(link.rideDotId);
-    if (rideDotEl) rideDotEl.className = `w-2 h-2 rounded-full ${dot}`;
+    // Ride view: green when connected, amber while reconnecting, red when not connected
+    const rideDevEl = byId(link.rideDevId);
+    if (rideDevEl) rideDevEl.className = `rb-dev ${status === 'connected' ? 'on' : status === 'reconnecting' ? 'wait' : 'off'}`;
     // Disconnect stays enabled while reconnecting so you can cancel the retries
     if (discEl) discEl.disabled = status === 'disconnected';
   }
@@ -1365,8 +1376,6 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
     return document.body.classList.contains('ride-mode');
   }
 
-  // Ride view tiles. Everything is read from state, so this can be called from any
-  // place that changes a value; it does nothing while Setup view is showing.
   // What an RPE feels like, on the rider's scale (matches the effort words the parser reads)
   const RPE_FEEL = [
     [1.5, 'Very easy'],
@@ -1385,6 +1394,8 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
     return RPE_FEEL.find(([max]) => n <= max)[1];
   }
 
+  // Ride view tiles. Everything is read from state, so this can be called from any
+  // place that changes a value; it does nothing while Setup view is showing.
   function renderRideHud() {
     if (!isRideView()) return;
     const blocks = state.parsedBlocks;
