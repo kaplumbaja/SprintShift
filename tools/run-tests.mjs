@@ -15,7 +15,7 @@ const scripts = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => m
 let appJs = scripts[scripts.length - 1];
 const HOOK = '  if (document.readyState';
 if (!appJs.includes(HOOK)) throw new Error('Could not find the init hook in sprintshift.html');
-appJs = appJs.replace(HOOK, `  globalThis.__app = { state, handleClickButtons, buildBlocksFromText, recordTelemetryTick, finalizeCurrentLap, buildFitBinary, upsertWorkout, workoutFileName, workoutNameFromFile, buildWorkoutBackup, parseWorkoutBackup, mergeWorkoutBackup, stravaActivityTitle, stravaAuthorizeUrl, parseStravaCallback, stravaScopeOk, stravaDuplicateId, validStravaAppDetails, stravaRideUploaded };\n${HOOK}`);
+appJs = appJs.replace(HOOK, `  globalThis.__app = { state, jumpToBlock, shiftGear, handleClickButtons, buildBlocksFromText, recordTelemetryTick, finalizeCurrentLap, buildFitBinary, upsertWorkout, workoutFileName, workoutNameFromFile, buildWorkoutBackup, parseWorkoutBackup, mergeWorkoutBackup, stravaActivityTitle, stravaAuthorizeUrl, parseStravaCallback, stravaScopeOk, stravaDuplicateId, validStravaAppDetails, stravaRideUploaded };\n${HOOK}`);
 
 // --- Sandbox with a tiny DOM stub (every getElementById returns null; the app is null-safe) ---
 let nowMs = 1000;
@@ -361,6 +361,20 @@ check('FIT: 120 records with power, cadence and HR', [messages.recordMesgs.lengt
 check('FIT: 2 laps with correct average power', messages.lapMesgs.map((l) => l.avgPower), [200, 900]);
 const session = messages.sessionMesgs[0];
 check('FIT: session totals (time, work kJ, max power)', [session.totalTimerTime, session.totalWork, session.maxPower, session.avgCadence], [120, 66000, 900, 103]);
+
+// --- Auto sprint gear: every sprint lands on the Sprint gear, whatever was shifted during earlier sprints ---
+{
+  state.parsedBlocks = sit;
+  state.inSprintMode = false;
+  state.gear = 8;
+  const gears = [];
+  sit.forEach((b, i) => {
+    app.jumpToBlock(i);
+    if (b.isSprint) { gears.push(state.gear); app.shiftGear(-20); } // tired: shift down mid-sprint
+  });
+  check('Auto sprint: every sprint starts at the sprint gear', gears.length > 0 && gears.every((g) => g === 35), true);
+  state.parsedBlocks = [];
+}
 
 console.log(`\n${passes} passed, ${failures} failed`);
 process.exit(failures ? 1 : 0);

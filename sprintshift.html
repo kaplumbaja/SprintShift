@@ -907,20 +907,23 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
     state.gear = Math.max(1, state.gear + delta);
     if (state.inSprintMode) {
       state.sprintGear = state.gear;
-      const sprintInput = byId('sprintGearInput');
-      if (sprintInput) sprintInput.value = String(state.sprintGear);
-      saveSettings();
     } else {
       state.savedRecoveryGear = state.gear;
     }
     updateGearUI();
   }
 
+  // The Sprint gear from Setup. Shifting during a sprint changes that sprint only, so every
+  // sprint (automatic or manual) starts from the same gear.
+  function configuredSprintGear() {
+    const sprintInput = byId('sprintGearInput');
+    return sprintInput ? (parseInt(sprintInput.value, 10) || 35) : 35;
+  }
+
   function setSprintState(active) {
     if (active && !state.inSprintMode) {
       state.savedRecoveryGear = state.gear;
-      const sprintInput = byId('sprintGearInput');
-      state.sprintGear = sprintInput ? (parseInt(sprintInput.value, 10) || 35) : 35;
+      state.sprintGear = configuredSprintGear();
       state.gear = state.sprintGear;
       state.inSprintMode = true;
       beep(1200, 0.15);
@@ -3335,9 +3338,15 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
 
     // Auto sprint gear (toggle): enter on sprint blocks, return to recovery gear afterwards.
     // When off, block changes never touch your gear.
+    // Every sprint interval lands on the sprint gear, even when sprint mode was already on
     if (isToggleOn('autoSprintToggle')) {
       if (block.isSprint && !block.isErg) {
-        setSprintState(true);
+        if (state.inSprintMode && state.gear !== configuredSprintGear()) {
+          state.gear = state.sprintGear = configuredSprintGear();
+          log(`SPRINT JUMP -> Gear ${state.gear}`);
+        } else {
+          setSprintState(true);
+        }
       } else if (state.inSprintMode) {
         setSprintState(false);
       }
