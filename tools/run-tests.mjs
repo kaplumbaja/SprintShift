@@ -15,7 +15,7 @@ const scripts = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => m
 let appJs = scripts[scripts.length - 1];
 const HOOK = '  if (document.readyState';
 if (!appJs.includes(HOOK)) throw new Error('Could not find the init hook in sprintshift.html');
-appJs = appJs.replace(HOOK, `  globalThis.__app = { state, jumpToBlock, shiftGear, currentTargetRpe, handleClickButtons, buildBlocksFromText, recordTelemetryTick, finalizeCurrentLap, buildFitBinary, upsertWorkout, workoutFileName, workoutNameFromFile, buildWorkoutBackup, parseWorkoutBackup, mergeWorkoutBackup, stravaActivityTitle, stravaAuthorizeUrl, parseStravaCallback, stravaScopeOk, stravaDuplicateId, validStravaAppDetails, stravaRideUploaded };\n${HOOK}`);
+appJs = appJs.replace(HOOK, `  globalThis.__app = { state, jumpToBlock, shiftGear, currentTargetRpe, getRideClockSec, getRideTotalSec, pausedSecondTick, updateCurveCache, getGraphScale, sameLoadGear, handleClickButtons, buildBlocksFromText, recordTelemetryTick, finalizeCurrentLap, buildFitBinary, upsertWorkout, workoutFileName, workoutNameFromFile, buildWorkoutBackup, parseWorkoutBackup, mergeWorkoutBackup, stravaActivityTitle, stravaAuthorizeUrl, parseStravaCallback, stravaScopeOk, stravaDuplicateId, validStravaAppDetails, stravaRideUploaded };\n${HOOK}`);
 
 // --- Sandbox with a tiny DOM stub (every getElementById returns null; the app is null-safe) ---
 let nowMs = 1000;
@@ -381,10 +381,60 @@ check('FIT: session totals (time, work kJ, max power)', [session.totalTimerTime,
   const [ramp] = app.buildBlocksFromText('10 min progressive from zone 2 to MAP', 300);
   const at = (f) => app.currentTargetRpe(ramp, ramp.duration * f);
   check('Ramp RPE: zone 2 to MAP climbs 3 -> 9', [ramp.isRamp, at(0), at(0.5), at(1)], [true, '3', '6', '9']);
-  const [named] = app.buildBlocksFromText('8 min progressive to Zone 5 · RPE 8-9', 300);
+  const [, named] = app.buildBlocksFromText('5 min easy\n8 min progressive to Zone 5 · RPE 8-9', 300);
   check('Ramp RPE: no start named starts at the ramp start power', app.currentTargetRpe(named, 0), '2.5');
   const [steady] = app.buildBlocksFromText('5 min zone 2', 300);
   check('Ramp RPE: a steady block keeps its RPE', app.currentTargetRpe(steady, 120), steady.targetRpe);
+}
+
+// --- Opening ramp: a ramp that starts the workout is a warm-up and starts at very easy ---
+{
+  const [erg] = app.buildBlocksFromText('10 min ERG gradually from Z1 to 204W\n5 min easy', 300);
+  check('Warm-up ramp: ERG from Z1 starts at very easy (30% FTP)', [erg.isErg, erg.isRamp, erg.rampStartWatts, erg.targetWatts], [true, true, 90, 204]);
+  const [written] = app.buildBlocksFromText('10 min ERG ramp 150-250W', 300);
+  check('Warm-up ramp: a start written in watts is kept', written.rampStartWatts, 150);
+  const [, later] = app.buildBlocksFromText('5 min easy\n10 min ERG gradually from Z1 to 204W', 300);
+  check('Warm-up ramp: a ramp later in the workout keeps its start', later.rampStartWatts, 165);
+}
+
+// --- Jump back: the ride clock keeps every second ridden, the total grows, the .FIT holds it all ---
+{
+  state.parsedBlocks = app.buildBlocksFromText('10 min easy\n10 min tempo', 300);
+  Object.assign(state, { records: [], laps: [], currentLapRecords: [], stops: [], stoppedNow: false, totalDistanceM: 0, totalWorkJ: 0, recordingStartTime: null, currentLapStartMs: null, workoutRunning: true });
+  app.jumpToBlock(0);
+  let t0 = Date.UTC(2026, 11, 16, 7, 0, 0);
+  const ride = (sec) => { for (let k = 0; k < sec; k++) { state.blockElapsed++; state.blockTimeLeft--; app.recordTelemetryTick(t0 += 1000); } };
+  state.liveWatts = 200;
+  app.jumpToBlock(1); ride(300);                  // 5 min into the tempo block...
+  app.jumpToBlock(0, undefined, 60); ride(120);   // ...then back to minute 1 of the easy block
+  check('Jump back: ride clock counts every second ridden', app.getRideClockSec(), 420);
+  check('Jump back: total = ridden + what is left of the plan', app.getRideTotalSec(), 420 + (600 - 180) + 600);
+  // Pausing records the break as a stop
+  state.workoutRunning = false;
+  state.pauseRecording = true; state.pauseSec = 0;
+  for (let k = 0; k < 30; k++) app.pausedSecondTick(t0 += 1000);
+  check('Pause: the break is recorded (clock and stop)', [app.getRideClockSec(), state.stops.length, state.stops[0].dur], [450, 1, 30]);
+  app.finalizeCurrentLap(t0);
+  const fit = app.buildFitBinary();
+  const { messages } = new Decoder(Stream.fromByteArray(Array.from(fit))).read();
+  check('Jump back + pause: the .FIT holds every second', messages.recordMesgs.length, 450);
+  check('Jump by hand: each lap ends at its last recorded second, no lap starts after its first second',
+    messages.lapMesgs.every((l, i) => i === 0 || l.startTime.getTime() === messages.lapMesgs[i - 1].timestamp.getTime()), true);
+  // Graph: the stretch ridden again is drawn in the repeat colour
+  const c = app.updateCurveCache(app.getGraphScale());
+  const segs = c.segments.concat([{ rep: c.rep }]);
+  check('Graph: the first run and the repeat get their own colour', [segs.some((s) => !s.rep), segs.some((s) => s.rep)], [true, true]);
+  Object.assign(state, { records: [], laps: [], currentLapRecords: [], stops: [], stoppedNow: false, pauseRecording: false, workoutRunning: false, parsedBlocks: [] });
+}
+
+// --- Gear settings: a new model or step keeps the sprint gear's brake load ---
+{
+  const lin = { model: 'linear', step: 2, geoStep: 3, geoBase: 10 };
+  const geo3 = { model: 'geometric', step: 2, geoStep: 3, geoBase: 10 };
+  const geo2 = { model: 'geometric', step: 2, geoStep: 2, geoBase: 10 };
+  check('Gears: linear sprint gear 35 (70%) is geometric 3% gear 67', app.sameLoadGear(35, lin, geo3), 67);
+  check('Gears: geometric 2% -> 3% keeps the load (gear 100 -> 67)', app.sameLoadGear(100, geo2, geo3), 67);
+  check('Gears: converting there and back lands on the same gear', app.sameLoadGear(app.sameLoadGear(20, lin, geo3), geo3, lin), 20);
 }
 
 console.log(`\n${passes} passed, ${failures} failed`);

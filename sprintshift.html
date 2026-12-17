@@ -492,7 +492,7 @@
         </div>
         <div id="geoStepWrap" class="hidden">
           <label for="geoStep" class="block text-xs font-bold uppercase tracking-wider text-slate-400 mb-1.5">Step / Gear (% of load)</label>
-          <input type="number" id="geoStep" value="6" min="1" max="25" step="0.5" title="Geometric: each gear multiplies the load by this percentage, so every click feels the same." class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white font-bold text-sm focus:outline-none focus:border-blue-500" />
+          <input type="number" id="geoStep" value="3" min="1" max="25" step="0.5" title="Geometric: each gear multiplies the load by this percentage, so every click feels the same." class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white font-bold text-sm focus:outline-none focus:border-blue-500" />
         </div>
         <div id="geoBaseWrap" class="hidden">
           <label for="geoBase" class="block text-xs font-bold uppercase tracking-wider text-slate-400 mb-1.5">Gear 1 Load (%)</label>
@@ -704,6 +704,10 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
     stoppedNow: false,
     cadenceSeen: false,
     workoutRunning: false,
+    // Paused mid-ride: the ticker keeps recording the break (as a stop) so the .FIT holds it too
+    pauseRecording: false,
+    pauseSec: 0,
+    jumpGraceSec: 0,     // seconds after a graph jump in which 0 rpm doesn't hold the interval timer
     workoutTimerId: null,
     nextTickMs: 0,       // wall-clock time of the next whole workout second to process
     tickWorker: null,    // Web Worker ticker (not throttled in background tabs)
@@ -795,11 +799,49 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
     return el && el.value === 'geometric' ? 'geometric' : 'linear';
   }
 
+  // The settings that turn a gear number into a brake load
+  function gearParams() {
+    return { model: getGearModel(), step: getStepSize(), geoStep: readNumber('geoStep', 3), geoBase: readNumber('geoBase', 10) };
+  }
+  function loadForGearWith(p, gear) {
+    if (p.model === 'geometric') return p.geoBase * Math.pow(1 + p.geoStep / 100, gear - 1);
+    return gear * p.step;
+  }
   function loadForGear(gear) {
-    if (getGearModel() === 'geometric') {
-      return readNumber('geoBase', 10) * Math.pow(1 + readNumber('geoStep', 6) / 100, gear - 1);
+    return loadForGearWith(gearParams(), gear);
+  }
+
+  // The gear that gives (about) the same brake load under other gear settings
+  function sameLoadGear(gear, from, to) {
+    const load = Math.min(100, loadForGearWith(from, gear));
+    let best = 1;
+    for (let g = 1; g <= 400; g++) {
+      if (Math.abs(loadForGearWith(to, g) - load) < Math.abs(loadForGearWith(to, best) - load)) best = g;
+      if (loadForGearWith(to, g) >= 100) break;
     }
-    return gear * getStepSize();
+    return best;
+  }
+
+  // Gear model, step or gear-1 load changed: the sprint gear target and the gears you ride
+  // keep their brake load, so a new step never turns the sprint gear into an easy one
+  let lastGearParams = null;
+  function convertGearsTo(to, from) {
+    from = from || lastGearParams;
+    lastGearParams = to;
+    if (!from || JSON.stringify(from) === JSON.stringify(to)) return;
+    const sprintInput = byId('sprintGearInput');
+    if (sprintInput) {
+      const g = sameLoadGear(parseInt(sprintInput.value, 10) || 35, from, to);
+      sprintInput.value = String(g);
+      state.sprintGear = g;
+    }
+    state.gear = sameLoadGear(state.gear, from, to);
+    state.savedRecoveryGear = sameLoadGear(state.savedRecoveryGear || state.gear, from, to);
+  }
+  function onGearParamsChange() {
+    convertGearsTo(gearParams());
+    saveSettings();
+    updateGearUI();
   }
 
   function simGradeForGear(gear) {
@@ -1498,9 +1540,9 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
     const prog = byId('rhProgress');
     if (prog) prog.style.width = block && block.duration ? `${Math.min(100, (state.blockElapsed / block.duration) * 100)}%` : '0%';
     const totalSec = getRideTotalSec();
-    const endClock = new Date(Date.now() + Math.max(0, totalSec - getRideElapsedSec()) * 1000)
+    const endClock = new Date(Date.now() + getPlanRemainingSec() * 1000)
       .toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false });
-    setText('rhTotal', blocks.length ? `${formatDuration(getRideElapsedSec())} / ${formatDuration(totalSec)} • End ${endClock}` : '00:00 / 00:00');
+    setText('rhTotal', blocks.length ? `${formatDuration(getRideClockSec())} / ${formatDuration(totalSec)} • End ${endClock}` : '00:00 / 00:00');
     const stopped = state.workoutRunning && state.stoppedNow;
     const intervalTile = byId('rhIntervalTile');
     if (intervalTile) intervalTile.classList.toggle('rh-stopped', stopped);
@@ -2283,6 +2325,7 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
       mult = (parseFloat(pOne[1]) / 100) * pctScale;
     }
     const numeric = mult !== null;
+    const startWritten = isRamp && startMult !== null; // the ramp's start given in watts or %
     if (numeric && startMult !== null && !isRamp) {
       mult = (startMult + mult) / 2; // steady effort in a range: aim for the middle
       startMult = null;
@@ -2325,7 +2368,8 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
     return {
       isErg, isSprint, isRamp, zone, targetWatts, targetRpe, mult, hasIntensity,
       endRpe: lastRpe ? lastRpe.text : null,
-      rampStartWatts: isRamp ? Math.round(ftp * (startMult !== null ? startMult : 0.55)) : undefined
+      rampStartWatts: isRamp ? Math.round(ftp * (startMult !== null ? startMult : 0.55)) : undefined,
+      rampStartWritten: startWritten
     };
   }
 
@@ -2341,7 +2385,10 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
       isSprint: !!effort.isSprint,
       isRamp: !!effort.isRamp
     };
-    if (effort.isRamp) b.rampStartWatts = effort.rampStartWatts;
+    if (effort.isRamp) {
+      b.rampStartWatts = effort.rampStartWatts;
+      if (effort.rampStartWritten) b.rampStartWritten = true;
+    }
     return Object.assign(b, extra);
   }
 
@@ -2558,7 +2605,10 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
   function applyErg(b, erg, ftp) {
     b.isErg = true;
     if (erg.watts) b.targetWatts = erg.watts;
-    if (erg.start && b.isRamp) b.rampStartWatts = erg.start;
+    if (erg.start && b.isRamp) {
+      b.rampStartWatts = erg.start;
+      b.rampStartWritten = true;
+    }
     if (erg.watts && !b.isSprint && !b.isRamp) {
       const m = erg.watts / ftp;
       b.zone = m < 0.76 ? 'easy' : m < 0.95 ? 'tempo' : 'hard';
@@ -2885,6 +2935,13 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
         delete b.fill;
       });
     }
+
+    // A ramp that opens the workout is a warm-up: it starts slowly, at very easy (RPE 1, low Z1),
+    // unless its start is written in watts or %
+    const first = blocks[0];
+    if (first && first.isRamp && !first.rampStartWritten) {
+      first.rampStartWatts = Math.round(ftp * multForRpe(1));
+    }
     return blocks;
   }
 
@@ -3181,11 +3238,18 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
     return GRAPH_H - f * (GRAPH_H - 6);
   }
 
-  // Incrementally converts recorded samples into polyline segments (cached between frames)
+  // Lines over a stretch of the workout ridden before (after jumping back) get their own colours
+  const CURVE_COLORS = {
+    power: { first: '#67e8f9', repeat: '#a5b4fc' },
+    hr: { first: '#fb7185', repeat: '#f0abfc' }
+  };
+
+  // Incrementally converts recorded samples into polyline segments (cached between frames).
+  // Segments are { pts, rep }: rep marks a repeat of a stretch already ridden in this ride.
   function updateCurveCache(scale) {
     let c = graphCache.curve;
     if (!c || c.scaleKey !== scale.key || c.count > state.records.length || c.firstRec !== state.records[0]) {
-      c = graphCache.curve = { scaleKey: scale.key, count: 0, segments: [], current: [], hrSegments: [], hrCurrent: [], prevSec: null, lastX: 0, lastY: GRAPH_H, firstRec: state.records[0] };
+      c = graphCache.curve = { scaleKey: scale.key, count: 0, segments: [], current: [], rep: false, hrSegments: [], hrCurrent: [], hrRep: false, maxSec: null, prevSec: null, lastX: 0, lastY: GRAPH_H, firstRec: state.records[0] };
     }
     for (let idx = c.count; idx < state.records.length; idx++) {
       const rec = state.records[idx];
@@ -3194,19 +3258,26 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
       const planSec = typeof rec.workoutSec === 'number' ? rec.workoutSec : idx + 1;
       const secPos = timelineSec(planSec, false) + (rec.stopOff || 0);
       const jumped = c.prevSec !== null && Math.abs(secPos - c.prevSec - 1) > 1;
-      if (jumped) {
-        if (c.current.length) c.segments.push(c.current.join(' '));
-        c.current = [];
+      const rep = c.maxSec !== null && secPos <= c.maxSec; // this point of the workout was ridden before
+      // A new segment on a jump (a gap) or a change of colour (joined to the last point)
+      if (jumped || rep !== c.rep) {
+        const last = c.current[c.current.length - 1];
+        if (c.current.length > 1 || (jumped && c.current.length)) c.segments.push({ pts: c.current.join(' '), rep: c.rep });
+        c.current = !jumped && last ? [last] : [];
+        c.rep = rep;
       }
       // Heart rate: its own line, broken by jumps and by gaps in the HR signal
-      if ((jumped || !rec.hr) && c.hrCurrent.length) {
-        if (c.hrCurrent.length > 1) c.hrSegments.push(c.hrCurrent.join(' '));
-        c.hrCurrent = [];
+      if ((jumped || !rec.hr || rep !== c.hrRep) && c.hrCurrent.length) {
+        const last = c.hrCurrent[c.hrCurrent.length - 1];
+        if (c.hrCurrent.length > 1) c.hrSegments.push({ pts: c.hrCurrent.join(' '), rep: c.hrRep });
+        c.hrCurrent = !jumped && rec.hr ? [last] : [];
       }
+      c.hrRep = rep;
       const rx = (Math.min(scale.totalSec, Math.max(0, secPos)) / scale.totalSec) * GRAPH_W;
       const ry = rec.power > 0 ? scale.yForWatts(rec.power) : GRAPH_H;
       c.current.push(`${rx.toFixed(2)},${ry.toFixed(2)}`);
       if (rec.hr) c.hrCurrent.push(`${rx.toFixed(2)},${yForHr(rec.hr).toFixed(2)}`);
+      c.maxSec = c.maxSec === null ? secPos : Math.max(c.maxSec, secPos);
       c.prevSec = secPos;
       c.lastX = rx;
       c.lastY = ry;
@@ -3225,10 +3296,10 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
     if (state.records.length > 0) {
       const c = updateCurveCache(scale);
       const hrSegments = c.hrSegments.slice();
-      if (c.hrCurrent.length > 1) hrSegments.push(c.hrCurrent.join(' '));
-      hrCurveSvg = hrSegments.map((pts) => `
+      if (c.hrCurrent.length > 1) hrSegments.push({ pts: c.hrCurrent.join(' '), rep: c.hrRep });
+      hrCurveSvg = hrSegments.map(({ pts, rep }) => `
         <polyline points="${pts}" fill="none" stroke="#020617" stroke-width="4" stroke-linejoin="round" stroke-linecap="round" opacity="0.6" />
-        <polyline points="${pts}" fill="none" stroke="#fb7185" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" />`).join('');
+        <polyline points="${pts}" fill="none" stroke="${rep ? CURVE_COLORS.hr.repeat : CURVE_COLORS.hr.first}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" />`).join('');
       const segments = c.segments.slice();
       let tail = c.current.slice();
       let lastX = c.lastX;
@@ -3239,12 +3310,12 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
         lastY = state.liveWatts > 0 ? scale.yForWatts(state.liveWatts) : H;
         tail.push(`${lastX.toFixed(2)},${lastY.toFixed(2)}`);
       }
-      if (tail.length) segments.push(tail.join(' '));
+      if (tail.length) segments.push({ pts: tail.join(' '), rep: c.rep });
 
       const liveZoneStyle = getPowerZoneStyle(state.liveWatts, scale.ftp, state.inSprintMode);
-      actualCurveSvg = segments.map((polyPoints) => `
-        <polyline points="${polyPoints}" fill="none" stroke="#020617" stroke-width="5" stroke-linejoin="round" stroke-linecap="round" opacity="0.75" />
-        <polyline points="${polyPoints}" fill="none" stroke="#67e8f9" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round" />`).join('') + `
+      actualCurveSvg = segments.map(({ pts, rep }) => `
+        <polyline points="${pts}" fill="none" stroke="#020617" stroke-width="5" stroke-linejoin="round" stroke-linecap="round" opacity="0.75" />
+        <polyline points="${pts}" fill="none" stroke="${rep ? CURVE_COLORS.power.repeat : CURVE_COLORS.power.first}" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round" />`).join('') + `
         <circle cx="${lastX.toFixed(2)}" cy="${lastY.toFixed(2)}" r="4.5" fill="${liveZoneStyle.fill}" stroke="#ffffff" stroke-width="1.8" />`;
     }
 
@@ -3323,6 +3394,8 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
     const onOk = pendingConfirm;
     pendingConfirm = null;
     if (dlg && dlg.open) dlg.close();
+    // Closing hands focus back to the last button pressed (often Pause): Enter would press it again
+    if (document.activeElement && document.activeElement !== document.body && document.activeElement.blur) document.activeElement.blur();
     if (confirmed && onOk) onOk();
   }
 
@@ -3334,10 +3407,16 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
       () => applyJump(target));
   }
 
+  // A ride in progress carries on from the new point straight away, at that point's resistance:
+  // a paused ride resumes, and the interval timer runs even if you stopped pedalling to click
+  const JUMP_GRACE_SEC = 10;
   function applyJump(target) {
     jumpToBlock(target.index, undefined, target.offset);
     const b = state.parsedBlocks[target.index];
     log(`Jumped to interval ${target.index + 1}/${state.parsedBlocks.length}${target.offset ? ` at ${formatDuration(target.offset)}` : ''}: ${b.description}`);
+    if (!state.records.length || state.workoutFinished) return;
+    state.jumpGraceSec = JUMP_GRACE_SEC;
+    if (!state.workoutRunning) toggleWorkoutTimer();
   }
 
   // Click-to-jump and hover tooltip for graph blocks (one delegated listener set, bound once)
@@ -3398,7 +3477,9 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
     if (index < 0 || index >= state.parsedBlocks.length) return;
     setSprintWarning(false);
     if (state.workoutRunning && state.currentLapRecords.length > 0) {
-      finalizeCurrentLap(lapEndMs || Date.now());
+      // A jump by hand ends the lap at its last recorded second: a second still waiting to be
+      // processed belongs to the next lap, so it must not fall before that lap's start time
+      finalizeCurrentLap(lapEndMs || state.currentLapRecords[state.currentLapRecords.length - 1].timestampMs);
     }
     state.currentBlockIndex = index;
     state.blockElapsed = 0;
@@ -3473,8 +3554,8 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
     }
 
     const totalSec = getRideTotalSec();
-    const elapsedTotalSec = getRideElapsedSec();
-    const remainingSec = Math.max(0, totalSec - elapsedTotalSec);
+    const elapsedTotalSec = getRideClockSec();
+    const remainingSec = getPlanRemainingSec();
 
     const endDate = new Date(Date.now() + remainingSec * 1000);
     const endClockStr = endDate.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false });
@@ -3516,12 +3597,21 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
   function timelineSec(p, inclusive) {
     return p + stopSecBefore(p, inclusive);
   }
-  // Ride clock: where we are on the timeline, and how long the whole ride now takes
+  // Graph playhead: where we are on the timeline (plan plus stops)
   function getRideElapsedSec() {
     return timelineSec(getWorkoutElapsedSec(), true);
   }
+  // Ride clock: every second recorded so far (stops, breaks and repeated intervals included),
+  // what is left of the plan from here, and the whole ride as the sum of the two
+  function getRideClockSec() {
+    return state.records.length;
+  }
+  function getPlanRemainingSec() {
+    const plan = state.parsedBlocks.reduce((sum, b) => sum + b.duration, 0);
+    return Math.max(0, plan - getWorkoutElapsedSec());
+  }
   function getRideTotalSec() {
-    return state.parsedBlocks.reduce((sum, b) => sum + b.duration, 0) + totalStopSec();
+    return getRideClockSec() + getPlanRemainingSec();
   }
 
   function getWorkoutElapsedSec() {
@@ -3574,29 +3664,57 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
   }
 
   function processWorkoutTicks() {
-    if (!state.workoutRunning) return;
+    if (!state.workoutRunning && !state.pauseRecording) return;
     const now = Date.now();
     let processed = 0;
-    while (state.workoutRunning && now >= state.nextTickMs && processed < 7200) {
+    while ((state.workoutRunning || state.pauseRecording) && now >= state.nextTickMs && processed < 7200) {
       const tickMs = state.nextTickMs;
       state.nextTickMs += 1000;
       processed++;
       const isLive = now - tickMs < 1500; // only beep/announce for the current second
-      workoutSecondTick(tickMs, isLive);
+      if (state.workoutRunning) workoutSecondTick(tickMs, isLive);
+      else pausedSecondTick(tickMs);
     }
-    if (processed && state.workoutRunning) {
+    if (processed && (state.workoutRunning || state.pauseRecording)) {
       renderPowerGraph();
       updateWorkoutHUD();
       maybeAutosave();
     }
   }
 
-  // Not pedalling: cadence reads 0 after it has been seen above 0 this session
+  // Not pedalling: cadence reads 0 after it has been seen above 0 this session.
+  // Right after a graph jump the interval runs on anyway (you may stop pedalling to click).
   function isStoppedPedalling() {
+    if (state.jumpGraceSec > 0) return false;
     return state.cadenceSeen && !(state.liveCadence > 0);
   }
 
+  // A pause is a break in the ride: it is recorded like a 0 rpm stop (the interval waits,
+  // the ride clock and the .FIT go on). After an hour the recording stops too.
+  const PAUSE_RECORD_MAX_SEC = 60 * 60;
+  function pausedSecondTick(tickMs) {
+    if (++state.pauseSec > PAUSE_RECORD_MAX_SEC) {
+      stopPauseRecording();
+      log('Paused for an hour: recording stopped until you resume.');
+      return;
+    }
+    if (!state.stoppedNow) {
+      state.stoppedNow = true;
+      state.stops.push({ at: getWorkoutElapsedSec(), dur: 0 });
+    }
+    state.stops[state.stops.length - 1].dur++;
+    recordTelemetryTick(tickMs);
+  }
+
+  function stopPauseRecording() {
+    state.pauseRecording = false;
+    state.pauseSec = 0;
+    state.stoppedNow = false;
+    if (!state.workoutRunning) stopTicker();
+  }
+
   function workoutSecondTick(tickMs, isLive) {
+    if (state.jumpGraceSec > 0) state.jumpGraceSec--;
     if (isStoppedPedalling()) {
       // The ride clock and recording go on; the interval timer waits until you pedal again
       if (!state.stoppedNow) {
@@ -3650,8 +3768,9 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
     state.workoutFinished = true;
     setSprintWarning(false);
     finalizeCurrentLap(endMs || Date.now());
-    stopTicker();
     state.workoutRunning = false;
+    stopPauseRecording();
+    stopTicker();
     updateWakeLock();
     if (state.inSprintMode) setSprintState(false);
     updateGearUI();
@@ -3673,9 +3792,10 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
     }
 
     if (state.workoutRunning) {
-      stopTicker();
+      // The ticker keeps going: the break is recorded until you resume or end the ride
       state.workoutRunning = false;
-      state.stoppedNow = false;
+      state.pauseRecording = true;
+      state.pauseSec = 0;
       setSprintWarning(false);
       updateWakeLock();
       updateGearUI();
@@ -3693,6 +3813,9 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
     }
 
     state.workoutRunning = true;
+    state.pauseRecording = false;
+    state.pauseSec = 0;
+    state.stoppedNow = false; // the break recorded while paused ends here
     const nowMs = Date.now();
     if (!state.recordingStartTime) {
       state.recordingStartTime = nowMs;
@@ -3737,8 +3860,9 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
         : `Reset the workout and DELETE the recorded ride (${mins})?\n\nIt has NOT been downloaded as .FIT or uploaded to Strava yet. This cannot be undone.`;
       if (!window.confirm(msg)) return;
     }
-    stopTicker();
     state.workoutRunning = false;
+    stopPauseRecording();
+    stopTicker();
     updateWakeLock();
     state.recordingStartTime = null;
     state.records = [];
@@ -3922,6 +4046,7 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
         const el = byId(id);
         if (el) data[id] = el.type === 'checkbox' ? (el.checked ? 'on' : 'off') : el.value;
       }
+      data.geoStep3 = 'yes';
       localStorage.setItem(SETTINGS_KEY, JSON.stringify(data));
     } catch (e) { /* storage unavailable: settings just won't persist */ }
   }
@@ -3936,6 +4061,15 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
         if (!el || typeof data[id] !== 'string') continue;
         if (el.type === 'checkbox') el.checked = data[id] !== 'off';
         else if (data[id] !== '') el.value = data[id];
+      }
+      // The geometric step's default is now 3%: a step saved before that change moves to 3% once,
+      // with the sprint gear and the riding gear converted to keep their brake load
+      const geoStep = byId('geoStep');
+      if (geoStep && data.geoStep3 !== 'yes') {
+        const before = gearParams();
+        geoStep.value = '3';
+        convertGearsTo(gearParams(), before);
+        saveSettings();
       }
       const sprintInput = byId('sprintGearInput');
       if (sprintInput) state.sprintGear = parseInt(sprintInput.value, 10) || state.sprintGear;
@@ -5139,6 +5273,11 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
       const el = byId(id);
       if (el) el.addEventListener(el.tagName === 'SELECT' ? 'change' : 'input', updateGearUI);
     }
+    // A committed change of model / step / gear-1 load converts the gears to keep their load
+    for (const id of ['gearModel', 'stepSize', 'geoStep', 'geoBase']) {
+      const el = byId(id);
+      if (el) el.addEventListener('change', onGearParamsChange);
+    }
 
     // Workout library
     const savedSelect = byId('savedWorkouts');
@@ -5220,6 +5359,7 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
     initGraphInteractions();
     initTimelineInteractions();
     loadSettings();
+    lastGearParams = gearParams(); // gear changes from here on keep their brake load
     renderWorkoutLibrary(cleanWorkoutName((byId('workoutName') || {}).value));
     try { if (localStorage.getItem('sprintshift.powerTileMain') === 'instant') powerTile.main = 'instant'; } catch (e) { /* ignore */ }
     renderPowerTile();
