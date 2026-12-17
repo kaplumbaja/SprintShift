@@ -15,7 +15,7 @@ const scripts = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => m
 let appJs = scripts[scripts.length - 1];
 const HOOK = '  if (document.readyState';
 if (!appJs.includes(HOOK)) throw new Error('Could not find the init hook in sprintshift.html');
-appJs = appJs.replace(HOOK, `  globalThis.__app = { state, jumpToBlock, shiftGear, currentTargetRpe, getRideClockSec, getRideTotalSec, pausedSecondTick, updateCurveCache, getGraphScale, sameLoadGear, handleClickButtons, buildBlocksFromText, recordTelemetryTick, finalizeCurrentLap, buildFitBinary, upsertWorkout, workoutFileName, workoutNameFromFile, buildWorkoutBackup, parseWorkoutBackup, mergeWorkoutBackup, stravaActivityTitle, stravaAuthorizeUrl, parseStravaCallback, stravaScopeOk, stravaDuplicateId, validStravaAppDetails, stravaRideUploaded };\n${HOOK}`);
+appJs = appJs.replace(HOOK, `  globalThis.__app = { state, jumpToBlock, shiftGear, currentTargetRpe, getRideClockSec, getRideTotalSec, pausedSecondTick, updateCurveCache, getGraphScale, sameLoadGear, rampWattsAt, handleClickButtons, buildBlocksFromText, recordTelemetryTick, finalizeCurrentLap, buildFitBinary, upsertWorkout, workoutFileName, workoutNameFromFile, buildWorkoutBackup, parseWorkoutBackup, mergeWorkoutBackup, stravaActivityTitle, stravaAuthorizeUrl, parseStravaCallback, stravaScopeOk, stravaDuplicateId, validStravaAppDetails, stravaRideUploaded };\n${HOOK}`);
 
 // --- Sandbox with a tiny DOM stub (every getElementById returns null; the app is null-safe) ---
 let nowMs = 1000;
@@ -435,6 +435,22 @@ check('FIT: session totals (time, work kJ, max power)', [session.totalTimerTime,
   check('Gears: linear sprint gear 35 (70%) is geometric 3% gear 67', app.sameLoadGear(35, lin, geo3), 67);
   check('Gears: geometric 2% -> 3% keeps the load (gear 100 -> 67)', app.sameLoadGear(100, geo2, geo3), 67);
   check('Gears: converting there and back lands on the same gear', app.sameLoadGear(app.sameLoadGear(20, lin, geo3), geo3, lin), 20);
+}
+
+// --- Gear ramp: a jump lands on the gear auto ramp would have at that second ---
+{
+  state.parsedBlocks = app.buildBlocksFromText('5 min easy\n8 min progressive to zone 5\n5 min easy', 300);
+  Object.assign(state, { rampBaseGears: {}, inSprintMode: false, workoutRunning: false, gear: 8, savedRecoveryGear: 8 });
+  app.jumpToBlock(0);
+  app.jumpToBlock(1, undefined, 240);
+  check('Gear ramp: jumping 4 min into the ramp adds 8 gears', state.gear, 16);
+  state.gear = 22;                                   // rode on to 7 min (+14)
+  app.jumpToBlock(1, undefined, 60);
+  check('Gear ramp: jumping back to 1 min puts the gear back to +2', state.gear, 10);
+  app.jumpToBlock(1);
+  check('Gear ramp: back to the ramp start is the entry gear', state.gear, 8);
+  check('Ramp watts: the target follows the position in the ramp', [app.rampWattsAt(state.parsedBlocks[1], 0) < app.rampWattsAt(state.parsedBlocks[1], 240), app.rampWattsAt(state.parsedBlocks[1], 480)], [true, state.parsedBlocks[1].targetWatts]);
+  state.parsedBlocks = [];
 }
 
 console.log(`\n${passes} passed, ${failures} failed`);

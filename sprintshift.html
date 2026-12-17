@@ -725,7 +725,8 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
     // Paused mid-ride: the ticker keeps recording the break (as a stop) so the .FIT holds it too
     pauseRecording: false,
     pauseSec: 0,
-    jumpGraceSec: 0,     // seconds after a graph jump in which 0 rpm doesn't hold the interval timer
+    jumpGraceSec: 0,
+    rampBaseGears: {},   // gear-ramp block index -> the gear it was entered with (auto ramp adds 1 per 30 s)     // seconds after a graph jump in which 0 rpm doesn't hold the interval timer
     workoutTimerId: null,
     nextTickMs: 0,       // wall-clock time of the next whole workout second to process
     tickWorker: null,    // Web Worker ticker (not throttled in background tabs)
@@ -918,10 +919,14 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
   }
 
   // ERG watts right now: a ramp block climbs from rampStartWatts to targetWatts over its duration
-  function ergWattsNow(block) {
+  // A block's target watts at a second into it: a ramp climbs from rampStartWatts to targetWatts
+  function rampWattsAt(block, sec) {
     if (!block.isRamp || !block.rampStartWatts || !block.duration) return block.targetWatts;
-    const f = Math.min(1, Math.max(0, state.blockElapsed / block.duration));
+    const f = Math.min(1, Math.max(0, sec / block.duration));
     return Math.round((block.rampStartWatts + (block.targetWatts - block.rampStartWatts) * f) / 5) * 5;
+  }
+  function ergWattsNow(block) {
+    return rampWattsAt(block, state.blockElapsed);
   }
 
   function updateGearUI() {
@@ -1580,7 +1585,7 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
       setText('rhRef', block.isRamp ? `Ramp ${block.rampStartWatts}→${block.targetWatts} W` : `Locked to ${block.targetWatts} W`);
     } else {
       setText('rhRpe', rpeNow || '—');
-      setText('rhRef', block ? `~${block.targetWatts} W` : '—');
+      setText('rhRef', block ? `~${rampWattsAt(block, state.blockElapsed)} W` : '—');
     }
 
     // Gear
@@ -2980,6 +2985,7 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
     const blocks = buildBlocksFromText(rawText, ftp, { skipped });
 
     state.parsedBlocks = blocks;
+    state.rampBaseGears = {};
     state.currentBlockIndex = 0;
     state.blockElapsed = 0;
     state.blockTimeLeft = blocks.length > 0 ? blocks[0].duration : 0;
@@ -3502,9 +3508,10 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
       }
       // Where a click would continue, then what that interval asks for
       const ftp = getFtp();
-      const pctFtp = Math.round((b.targetWatts / ftp) * 100);
+      const wattsThere = rampWattsAt(b, target.offset);
+      const pctFtp = Math.round((wattsThere / ftp) * 100);
       const st = getBlockZoneStyle(b, ftp);
-      tooltip.textContent = `${jumpLabel(target)} • ${st.zone} • ~${b.targetWatts}W (${pctFtp}% FTP)${b.targetRpe ? ` • RPE ${b.targetRpe}` : ''}`;
+      tooltip.textContent = `${jumpLabel(target)} • ${st.zone} • ~${wattsThere}W (${pctFtp}% FTP)${b.targetRpe ? ` • RPE ${currentTargetRpe(b, target.offset)}` : ''}`;
       tooltip.classList.remove('hidden');
       if (hoverLine && wrap) {
         hoverLine.style.left = `${e.clientX - wrap.getBoundingClientRect().left}px`;
@@ -3535,6 +3542,8 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
   // offsetSec: start this many seconds into the block (graph clicks); default the block start
   function jumpToBlock(index, lapEndMs, offsetSec) {
     if (index < 0 || index >= state.parsedBlocks.length) return;
+    const fromIndex = state.currentBlockIndex;
+    const fromElapsed = state.blockElapsed;
     setSprintWarning(false);
     if (state.workoutRunning && state.currentLapRecords.length > 0) {
       // A jump by hand ends the lap at its last recorded second: a second still waiting to be
@@ -3565,6 +3574,21 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
         }
       } else if (state.inSprintMode) {
         setSprintState(false);
+      }
+    }
+
+    // Auto ramp: the gear climbs 1 per 30 s from the gear the ramp was entered with. Landing
+    // anywhere in the ramp (also back into a part already ridden) puts you on that second's gear.
+    if (isToggleOn('autoRampToggle') && block.isRamp && !block.isErg && !block.isSprint) {
+      let base = state.rampBaseGears[index];
+      if (base == null) {
+        base = fromIndex === index ? state.gear - Math.floor(fromElapsed / 30) : state.gear;
+        state.rampBaseGears[index] = base;
+      }
+      const g = Math.max(1, base + Math.floor(offset / 30));
+      if (g !== state.gear) {
+        state.gear = state.savedRecoveryGear = g;
+        if (offset) log(`Ramp: ${formatDuration(offset)} in -> Gear ${g}`);
       }
     }
 
@@ -3639,7 +3663,7 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
       targetRpeEl.textContent = currentTargetRpe(block, state.blockElapsed) || '—';
     }
     if (targetEl) {
-      targetEl.textContent = block.isErg ? `${block.targetWatts}W (ERG)` : `~${block.targetWatts}W`;
+      targetEl.textContent = block.isErg ? `${ergWattsNow(block)}W (ERG)` : `~${rampWattsAt(block, state.blockElapsed)}W`;
     }
     renderRideHud();
   }
@@ -3928,6 +3952,7 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
     state.records = [];
     state.stops = [];
     state.stoppedNow = false;
+    state.rampBaseGears = {};
     state.laps = [];
     state.currentLapStartMs = null;
     state.currentLapRecords = [];
