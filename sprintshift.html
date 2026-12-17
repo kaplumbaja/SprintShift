@@ -4635,6 +4635,16 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
     updateRecBadge();
   }
 
+  // What the ride summary needs to know about the interval a lap was ridden in
+  function lapBlockInfo(b) {
+    if (!b) return null;
+    return {
+      name: b.description, plannedSec: b.isFree ? null : b.duration, targetRpe: b.targetRpe || null,
+      targetWatts: b.targetWatts, isErg: !!b.isErg, isRamp: !!b.isRamp, rampStartWatts: b.rampStartWatts || null,
+      isSprint: !!b.isSprint, isFree: !!b.isFree
+    };
+  }
+
   function finalizeCurrentLap(endMs) {
     if (!state.currentLapRecords.length) return;
     const recs = state.currentLapRecords;
@@ -4673,7 +4683,8 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
       avgHr: hrCount ? Math.round(sumHr / hrCount) : 255,
       maxHr: hrCount ? maxHr : 255,
       avgCadence: cadCount ? Math.round(sumCad / cadCount) : 255,
-      maxCadence: cadCount ? maxCad : 255
+      maxCadence: cadCount ? maxCad : 255,
+      block: lapBlockInfo(state.parsedBlocks[state.currentBlockIndex])
     });
 
     state.currentLapRecords = [];
@@ -4971,6 +4982,59 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
   function stravaActivityTitle(name) {
     const clean = cleanWorkoutName(name);
     return clean ? `SprintShift workout: ${clean}` : 'SprintShift workout';
+  }
+
+  // Pure: m:ss, or h:mm:ss from an hour
+  function summaryTime(sec) {
+    const t = Math.max(0, Math.round(sec || 0));
+    const h = Math.floor(t / 3600), m = Math.floor(t / 60) % 60, s = String(t % 60).padStart(2, '0');
+    return h ? `${h}:${String(m).padStart(2, '0')}:${s}` : `${m}:${s}`;
+  }
+
+  // Pure: an interval name without the RPE the summary already shows as its target ("easy RPE 2" -> "easy")
+  function nameWithoutRpe(name, rpe) {
+    if (!name || !rpe) return name || '';
+    const want = String(rpe).replace(/\s/g, '').replace(/–/g, '-');
+    return name.replace(/\s*[(@]?\s*RPE\s*(\d+(?:\s*[-–]\s*\d+)?)\s*\)?/gi, (m, v) => (v.replace(/\s/g, '').replace(/–/g, '-') === want ? ' ' : m))
+      .replace(/\s+/g, ' ').replace(/[\s:·,\-–]+$/, '').trim();
+  }
+
+  // Pure: the ride summary for the Strava description, one line per interval in ride order,
+  // so a coach can judge the workout at a glance
+  function buildRideSummary(laps, records, workoutName) {
+    const parts = (watts, cad, hr) => [`${watts} W`, cad !== 255 && cad != null ? `${cad} rpm` : '', hr !== 255 && hr != null ? `${hr} bpm` : ''];
+    const join = (arr) => arr.filter(Boolean).join(' · ');
+    const lines = [];
+    if (records.length) {
+      let p = 0, c = 0, cn = 0, h = 0, hn = 0;
+      for (const r of records) {
+        p += r.power;
+        if (r.cadence !== null && r.cadence !== undefined) { c += r.cadence; cn++; }
+        if (r.hr !== null && r.hr !== undefined) { h += r.hr; hn++; }
+      }
+      const [w, cad, hr] = parts(Math.round(p / records.length), cn ? Math.round(c / cn) : null, hn ? Math.round(h / hn) : null);
+      lines.push(join([cleanWorkoutName(workoutName) || 'Ride', summaryTime(records.length), `${w} avg`, cad, hr]), '');
+    }
+    let n = 0;
+    laps.forEach((lap, i) => {
+      if (lap.timerSec < 3) return; // passed through while jumping around
+      const b = lap.block;
+      const short = (t) => t.length > 60 ? `${t.slice(0, 57).trim()}…` : t;
+      const name = b ? short(nameWithoutRpe(b.name, b.isErg ? null : b.targetRpe) || 'Interval') : `Lap ${i + 1}`;
+      const time = b && b.plannedSec && lap.timerSec < b.plannedSec - 2
+        ? `${summaryTime(lap.timerSec)} of ${summaryTime(b.plannedSec)}` : summaryTime(lap.timerSec);
+      const target = !b || b.isFree ? '' : b.isErg
+        ? (b.isRamp && b.rampStartWatts ? `ERG ${b.rampStartWatts}→${b.targetWatts} W` : `ERG ${b.targetWatts} W`)
+        : b.targetRpe ? `RPE ${b.targetRpe}` : `~${b.targetWatts} W`;
+      const [w, cad, hr] = parts(lap.avgPower, lap.avgCadence, lap.avgHr);
+      const effort = b && b.isSprint
+        ? [`${w} avg`, `${lap.maxPower} W peak`, cad ? `${cad}${lap.maxCadence !== 255 ? ` (max ${lap.maxCadence})` : ''}` : '', hr]
+        : [w, cad, hr];
+      lines.push(join([b && b.isFree ? name : `${++n}. ${name}`, time, target, ...effort]));
+    });
+    if (lines.length) lines.push('');
+    lines.push(STRAVA_DESCRIPTION);
+    return lines.join('\n');
   }
 
   // Pure: Strava's sign-in address
@@ -5393,7 +5457,7 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
         form.append('file', new Blob([fitBytes], { type: 'application/octet-stream' }), fileName);
         form.append('data_type', 'fit');
         form.append('name', title);
-        form.append('description', STRAVA_DESCRIPTION);
+        form.append('description', buildRideSummary(state.laps, state.records, (byId('workoutName') || {}).value));
         form.append('trainer', '1');
         form.append('external_id', `sprintshift-${startMs}-${count}`);
         return form;

@@ -15,7 +15,7 @@ const scripts = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => m
 let appJs = scripts[scripts.length - 1];
 const HOOK = '  if (document.readyState';
 if (!appJs.includes(HOOK)) throw new Error('Could not find the init hook in sprintshift.html');
-appJs = appJs.replace(HOOK, `  globalThis.__app = { state, jumpToBlock, shiftGear, currentTargetRpe, rpeDescription, getRideClockSec, getRideTotalSec, pausedSecondTick, updateCurveCache, getGraphScale, sameLoadGear, rampWattsAt, getActiveErgBlock, rpeNumberColor, toggleSprintMode, resumeErg, toggleErg, workoutSecondTick, getPlanRemainingSec, handleClickButtons, buildBlocksFromText, recordTelemetryTick, finalizeCurrentLap, buildFitBinary, upsertWorkout, workoutFileName, workoutNameFromFile, buildWorkoutBackup, parseWorkoutBackup, mergeWorkoutBackup, stravaActivityTitle, stravaAuthorizeUrl, parseStravaCallback, stravaScopeOk, stravaDuplicateId, validStravaAppDetails, stravaRideUploaded };\n${HOOK}`);
+appJs = appJs.replace(HOOK, `  globalThis.__app = { state, jumpToBlock, shiftGear, currentTargetRpe, rpeDescription, getRideClockSec, getRideTotalSec, pausedSecondTick, updateCurveCache, getGraphScale, sameLoadGear, rampWattsAt, getActiveErgBlock, rpeNumberColor, toggleSprintMode, resumeErg, toggleErg, workoutSecondTick, getPlanRemainingSec, handleClickButtons, buildBlocksFromText, recordTelemetryTick, finalizeCurrentLap, buildFitBinary, upsertWorkout, workoutFileName, workoutNameFromFile, buildWorkoutBackup, parseWorkoutBackup, mergeWorkoutBackup, stravaActivityTitle, buildRideSummary, nameWithoutRpe, stravaAuthorizeUrl, parseStravaCallback, stravaScopeOk, stravaDuplicateId, validStravaAppDetails, stravaRideUploaded };\n${HOOK}`);
 
 // --- Sandbox with a tiny DOM stub (every getElementById returns null; the app is null-safe) ---
 let nowMs = 1000;
@@ -515,6 +515,38 @@ check('RPE text: a range inside one feel gives it once', app.rpeDescription('6-7
   startRide(); tick(120);
   check('Ride end: finish ends the ride at the plan end', [state.workoutFinished, state.records.length, state.parsedBlocks.length], [true, 120, 2]);
   state.workoutRunning = false; state.workoutFinished = false; state.parsedBlocks = [];
+}
+
+// --- Strava ride summary: one line per interval ridden, with RPE, time, power, cadence and HR ---
+{
+  state.parsedBlocks = app.buildBlocksFromText('2 min easy RPE 2\n15 sec sprint\n2 min 250W ERG\n2 min tempo RPE 5', 300);
+  Object.assign(state, { records: [], laps: [], currentLapRecords: [], stops: [], stoppedNow: false, totalDistanceM: 0, totalWorkJ: 0, recordingStartTime: null, currentLapStartMs: null, workoutRunning: true, workoutFinished: false, endPrompt: false, jumpGraceSec: 0, liveWatts: 150, liveCadence: 85, liveHr: 120, cadenceSeen: true });
+  app.jumpToBlock(0);
+  let t = Date.UTC(2026, 11, 17, 8, 0, 0);
+  const tick = (n, w, c, hr) => { for (let k = 0; k < n; k++) { Object.assign(state, { liveWatts: typeof w === 'function' ? w(k) : w, liveCadence: c, liveHr: hr }); app.workoutSecondTick(t += 1000, false); } };
+  tick(120, 150, 85, 120);
+  tick(15, (k) => (k === 5 ? 900 : 600), 110, 150);
+  tick(130, 250, 92, 145); // 2:00 ERG plus 10 s into the tempo
+  app.jumpToBlock(1, t);   // jump back after 0:10 of tempo: the tempo shows as cut short
+  tick(2, 300, 100, 150);  // passed through: too short to list
+  app.jumpToBlock(3, t);
+  tick(60, 200, 88, 140);
+  app.finalizeCurrentLap(t);
+  const text = app.buildRideSummary(state.laps, state.records, ' VO2  test ');
+  const lines = text.split('\n');
+  check('Summary: header has name, total time, avg power, cadence and HR', lines[0], `VO2 test · 5:27 · ${Math.round(state.records.reduce((a, r) => a + r.power, 0) / state.records.length)} W avg · ${Math.round(state.records.reduce((a, r) => a + r.cadence, 0) / state.records.length)} rpm · ${Math.round(state.records.reduce((a, r) => a + r.hr, 0) / state.records.length)} bpm`);
+  check('Summary: an interval line has RPE, time, power, cadence and HR', lines[2].replace(/^1\. .*? · 2:00/, '1. X · 2:00'), '1. X · 2:00 · RPE 2 · 150 W · 85 rpm · 120 bpm');
+  check('Summary: a sprint shows avg and peak power and max cadence', / · 0:15 · .* · 620 W avg · 900 W peak · 110 rpm \(max 110\) · 150 bpm$/.test(lines[3]), true);
+  check('Summary: an ERG interval shows its target watts', / · 2:00 · ERG 250 W · 250 W · 92 rpm · 145 bpm$/.test(lines[4]), true);
+  check('Summary: a cut-short interval shows time of planned', / · 0:10 of 2:00 · RPE 5 · /.test(lines[5]), true);
+  check('Summary: a pass-through under 3 s is left out, a re-ride gets its own line', [lines.length, /^5\. .* · 1:00 of 2:00 · RPE 5 · 200 W/.test(lines[6])], [9, true]);
+  check('Summary: ends with Recorded with SprintShift', lines[8], 'Recorded with SprintShift');
+  check('Summary: the name drops the RPE shown as target', [lines[2].startsWith('1. easy · 2:00 · RPE 2'), lines[5].startsWith('4. tempo · 0:10')], [true, true]);
+  check('Summary: RPE removal keeps other RPEs and tidies up', [app.nameWithoutRpe('Sprint 1/3: All-out RPE 10', '10'), app.nameWithoutRpe('Tempo (RPE 5-6) steady', '5-6'), app.nameWithoutRpe('Build RPE 4 to RPE 6', '6'), app.nameWithoutRpe('RPE 3', '3')], ['Sprint 1/3: All-out', 'Tempo steady', 'Build RPE 4 to', '']);
+  state.laps.push({ timerSec: 300, avgPower: 130, maxPower: 140, avgCadence: 255, maxCadence: 255, avgHr: 255, maxHr: 255, block: { name: 'Free ride', plannedSec: null, isFree: true } });
+  const free = app.buildRideSummary(state.laps, [], '').split('\n');
+  check('Summary: free ride unnumbered, no cadence or HR when missing, no header without records', [free[0].startsWith('1. '), free[free.length - 3]], [true, 'Free ride · 5:00 · 130 W']);
+  state.workoutRunning = false; state.parsedBlocks = []; state.laps = []; state.records = [];
 }
 
 // --- Zone colours: RPE 3, 4 and 3-4 share Z2 green; RPE 5 is Z3 ---
