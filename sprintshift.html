@@ -103,6 +103,14 @@
     .jump-ok:hover { background: #10b981; }
     .jump-cancel { background: #1e293b; color: #cbd5e1; border: 1px solid #334155; }
     .jump-cancel:hover { background: #334155; }
+    /* Jump popup: move the target by seconds before OK */
+    .jump-nudge { display: flex; gap: 0.5rem; margin-top: 0.4rem; }
+    .jump-nudge button { flex: 1; font-weight: 800; font-size: 1.05rem; border-radius: 0.75rem; padding: 0.6rem 0; cursor: pointer; background: #1e293b; color: #e2e8f0; border: 1px solid #334155; font-variant-numeric: tabular-nums; }
+    .jump-nudge button:hover { background: #334155; }
+    .jump-hint { font-size: 0.8rem; color: #64748b; margin: 0.4rem 0 0; }
+    #confirmDialogText { font-variant-numeric: tabular-nums; }
+    /* Graph hover: where a click would continue the workout */
+    #powerGraphHoverLine { top: 0; bottom: 0; width: 0; border-left: 1px dashed rgba(255, 255, 255, 0.85); }
     /* Strava (hand-written; #fc5200 is Strava orange) */
     .strava-btn { background: #fc5200; color: #fff; font-weight: 700; font-size: 0.875rem; border: 0; border-radius: 0.75rem; padding: 0.625rem 1rem; cursor: pointer; transition: background-color .15s, opacity .15s; }
     .strava-btn:hover { background: #e34a00; }
@@ -255,6 +263,15 @@
     <dialog id="confirmDialog" class="bt-dialog jump-dialog" aria-labelledby="confirmDialogTitle">
       <h2 id="confirmDialogTitle"></h2>
       <p id="confirmDialogText"></p>
+      <div id="jumpNudge" class="hidden">
+        <div class="jump-nudge">
+          <button type="button" data-nudge="-10" title="10 seconds earlier (Shift + ←)">&minus;10s</button>
+          <button type="button" data-nudge="-1" title="1 second earlier (←)">&minus;1s</button>
+          <button type="button" data-nudge="1" title="1 second later (→)">+1s</button>
+          <button type="button" data-nudge="10" title="10 seconds later (Shift + →)">+10s</button>
+        </div>
+        <p class="jump-hint">Arrow keys: &plusmn;1 s, with Shift &plusmn;10 s</p>
+      </div>
       <div class="strava-actions">
         <button id="btnConfirmOk" type="button" class="jump-ok">OK</button>
         <button id="btnConfirmCancel" type="button" class="jump-cancel">Cancel</button>
@@ -454,6 +471,7 @@
       <div id="powerGraphWrapper" class="relative w-full h-36 sm:h-44 rounded-xl bg-slate-950 border border-slate-800 overflow-hidden select-none">
         <svg id="powerGraphSvg" class="w-full h-full block" preserveAspectRatio="none"></svg>
         <div id="powerGraphFtpLabel" class="pointer-events-none absolute"></div>
+        <div id="powerGraphHoverLine" class="pointer-events-none hidden absolute"></div>
         <div id="powerGraphTooltip" class="pointer-events-none hidden absolute z-20 px-2.5 py-1.5 rounded-lg bg-slate-900/95 border border-slate-700 text-[11px] font-semibold text-white shadow-xl whitespace-nowrap"></div>
       </div>
 
@@ -3375,13 +3393,18 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
   // In-page OK / Cancel dialog. Unlike window.confirm it doesn't make Chrome leave full screen,
   // so the ride view stays up. onOk runs only after OK.
   let pendingConfirm = null;
-  function askConfirm(title, text, onOk) {
+  let pendingJump = null; // the target of an open jump popup, moved by the nudge buttons
+  // jump: a graph-jump target, which shows the nudge buttons
+  function askConfirm(title, text, onOk, jump) {
     const dlg = byId('confirmDialog');
     if (!dlg || typeof dlg.showModal !== 'function') {
       if (window.confirm(`${title}\n\n${text}`)) onOk();
       return;
     }
     pendingConfirm = onOk;
+    pendingJump = jump || null;
+    const nudge = byId('jumpNudge');
+    if (nudge) nudge.classList.toggle('hidden', !pendingJump);
     setText('confirmDialogTitle', title);
     setText('confirmDialogText', text);
     if (!dlg.open) dlg.showModal();
@@ -3393,18 +3416,49 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
     const dlg = byId('confirmDialog');
     const onOk = pendingConfirm;
     pendingConfirm = null;
+    pendingJump = null;
+    const nudge = byId('jumpNudge');
+    if (nudge) nudge.classList.add('hidden');
     if (dlg && dlg.open) dlg.close();
     // Closing hands focus back to the last button pressed (often Pause): Enter would press it again
     if (document.activeElement && document.activeElement !== document.body && document.activeElement.blur) document.activeElement.blur();
     if (confirmed && onOk) onOk();
   }
 
+  function jumpLabel(target) {
+    return `Interval ${target.index + 1}/${state.parsedBlocks.length} at ${formatDuration(target.offset || 0)}`;
+  }
+
+  // Planned-workout second <-> { index, offset }
+  function planSecOf(target) {
+    let sec = 0;
+    for (let i = 0; i < target.index; i++) sec += state.parsedBlocks[i].duration;
+    return sec + (target.offset || 0);
+  }
+  function targetAtPlanSec(p) {
+    const blocks = state.parsedBlocks;
+    const total = blocks.reduce((sum, b) => sum + b.duration, 0);
+    p = Math.max(0, Math.min(total - 1, Math.round(p)));
+    let start = 0;
+    for (let i = 0; i < blocks.length; i++) {
+      if (p < start + blocks[i].duration || i === blocks.length - 1) return { index: i, offset: Math.min(blocks[i].duration - 1, p - start) };
+      start += blocks[i].duration;
+    }
+    return null;
+  }
+
   function askJump(target) {
-    const b = state.parsedBlocks[target.index];
-    const where = target.offset ? `${formatDuration(target.offset)} into` : 'at the start of';
-    askConfirm('Continue the workout here?',
-      `Continue ${where} interval ${target.index + 1}/${state.parsedBlocks.length}: ${formatDuration(b.duration)} ${b.description}`,
-      () => applyJump(target));
+    askConfirm('Continue the workout here?', jumpLabel(target), () => applyJump(target), target);
+  }
+
+  // −10 / −1 / +1 / +10 s in the jump popup (also across interval boundaries)
+  function nudgeJump(deltaSec) {
+    if (!pendingJump || !state.parsedBlocks.length) return;
+    const target = targetAtPlanSec(planSecOf(pendingJump) + deltaSec);
+    if (!target) return;
+    pendingJump = target;
+    pendingConfirm = () => applyJump(target);
+    setText('confirmDialogText', jumpLabel(target));
   }
 
   // A ride in progress carries on from the new point straight away, at that point's resistance:
@@ -3425,11 +3479,6 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
     const tooltip = byId('powerGraphTooltip');
     const wrap = byId('powerGraphWrapper');
     if (!svg) return;
-    const blockIndexOf = (e) => {
-      const el = e.target && e.target.closest ? e.target.closest('.graph-block') : null;
-      const idx = el ? parseInt(el.getAttribute('data-gidx'), 10) : NaN;
-      return isNaN(idx) ? null : idx;
-    };
     // Click anywhere on the graph: continue from that point, after an OK in the dialog
     svg.addEventListener('click', (e) => {
       const rect = svg.getBoundingClientRect();
@@ -3438,19 +3487,29 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
       const target = graphPositionToBlock(frac * getGraphScale().totalSec);
       if (target) askJump(target);
     });
+    const hoverLine = byId('powerGraphHoverLine');
     svg.addEventListener('mousemove', (e) => {
       if (!tooltip) return;
-      const idx = blockIndexOf(e);
-      const b = idx !== null ? state.parsedBlocks[idx] : null;
+      const rect = svg.getBoundingClientRect();
+      const target = rect.width && state.parsedBlocks.length
+        ? graphPositionToBlock(Math.min(1, Math.max(0, (e.clientX - rect.left) / rect.width)) * getGraphScale().totalSec)
+        : null;
+      const b = target ? state.parsedBlocks[target.index] : null;
       if (!b) {
         tooltip.classList.add('hidden');
+        if (hoverLine) hoverLine.classList.add('hidden');
         return;
       }
+      // Where a click would continue, then what that interval asks for
       const ftp = getFtp();
       const pctFtp = Math.round((b.targetWatts / ftp) * 100);
       const st = getBlockZoneStyle(b, ftp);
-      tooltip.textContent = `${st.zone} • ${formatDuration(b.duration)} • ~${b.targetWatts}W (${pctFtp}% FTP)${b.targetRpe ? ` • RPE ${b.targetRpe}` : ''}`;
+      tooltip.textContent = `${jumpLabel(target)} • ${st.zone} • ~${b.targetWatts}W (${pctFtp}% FTP)${b.targetRpe ? ` • RPE ${b.targetRpe}` : ''}`;
       tooltip.classList.remove('hidden');
+      if (hoverLine && wrap) {
+        hoverLine.style.left = `${e.clientX - wrap.getBoundingClientRect().left}px`;
+        hoverLine.classList.remove('hidden');
+      }
       if (wrap) {
         const rect = wrap.getBoundingClientRect();
         const tipW = tooltip.offsetWidth || 240;
@@ -3462,6 +3521,7 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
     });
     svg.addEventListener('mouseleave', () => {
       if (tooltip) tooltip.classList.add('hidden');
+      if (hoverLine) hoverLine.classList.add('hidden');
     });
   }
 
@@ -5368,6 +5428,17 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
     parseCoachWorkout({ skipConfirm: true });
     showRecoveryBannerIfNeeded();
     reconnectRememberedDevices();
+    const nudgeBox = byId('jumpNudge');
+    if (nudgeBox) nudgeBox.addEventListener('click', (e) => {
+      const btn = e.target && e.target.closest ? e.target.closest('[data-nudge]') : null;
+      if (btn) nudgeJump(parseInt(btn.getAttribute('data-nudge'), 10));
+    });
+    const confirmDlg = byId('confirmDialog');
+    if (confirmDlg) confirmDlg.addEventListener('keydown', (e) => {
+      if (!pendingJump || (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight')) return;
+      e.preventDefault();
+      nudgeJump((e.key === 'ArrowLeft' ? -1 : 1) * (e.shiftKey ? 10 : 1));
+    });
     const btDlg = byId('btInfoDialog');
     if (btDlg) btDlg.addEventListener('click', (e) => { if (e.target === btDlg) closeBtInfo(); }); // click outside the box
     initStrava();
