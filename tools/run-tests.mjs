@@ -471,6 +471,18 @@ check('FIT: session totals (time, work kJ, max power)', [session.totalTimerTime,
   check('ERG: a second click switches back to ERG', !!app.getActiveErgBlock(), true);
   app.shiftGear(1); app.jumpToBlock(2);
   check('ERG: the next ERG interval starts in ERG again', !!app.getActiveErgBlock(), true);
+  // Zwift Click: both buttons switch ERG off and on again, whichever button arrives first
+  app.jumpToBlock(1); resetGears(8);
+  const combo = (first) => { press(first === '+', first === '-', 2000); press(true, true, 30); press(false, false, 100); };
+  combo('+');
+  check('ERG: Click both buttons switch to the gears (gear kept)', [!!app.getActiveErgBlock(), state.gear, state.inSprintMode], [false, 8, false]);
+  combo('-');
+  check('ERG: Click both buttons switch back to ERG', [!!app.getActiveErgBlock(), state.gear, state.inSprintMode], [true, 8, false]);
+  combo('-'); combo('+');
+  check('ERG: Click switches again both ways', !!app.getActiveErgBlock(), true);
+  state.inSprintMode = true;
+  combo('+');
+  check('ERG: a sprint left on still lets Click switch ERG', [!!app.getActiveErgBlock(), state.inSprintMode], [false, false]);
   state.workoutRunning = false; state.parsedBlocks = [];
 }
 

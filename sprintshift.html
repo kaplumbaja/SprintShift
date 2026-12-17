@@ -1072,8 +1072,12 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
   }
 
   function toggleSprintMode() {
-    // ERG left by shifting: the Sprint press (both Click buttons, Space) turns it back on
-    if (isErgOff() && !state.inSprintMode) return resumeErg();
+    // In an ERG interval the Sprint press (both Click buttons, Space) switches between ERG and the gears
+    const block = state.parsedBlocks[state.currentBlockIndex];
+    if (block && block.isErg && (getActiveErgBlock() || isErgOff())) {
+      if (state.inSprintMode) setSprintState(false);
+      return toggleErg();
+    }
     setSprintState(!state.inSprintMode);
   }
 
