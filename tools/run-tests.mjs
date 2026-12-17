@@ -15,16 +15,18 @@ const scripts = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => m
 let appJs = scripts[scripts.length - 1];
 const HOOK = '  if (document.readyState';
 if (!appJs.includes(HOOK)) throw new Error('Could not find the init hook in sprintshift.html');
-appJs = appJs.replace(HOOK, `  globalThis.__app = { state, jumpToBlock, shiftGear, currentTargetRpe, getRideClockSec, getRideTotalSec, pausedSecondTick, updateCurveCache, getGraphScale, sameLoadGear, rampWattsAt, getActiveErgBlock, toggleSprintMode, resumeErg, toggleErg, handleClickButtons, buildBlocksFromText, recordTelemetryTick, finalizeCurrentLap, buildFitBinary, upsertWorkout, workoutFileName, workoutNameFromFile, buildWorkoutBackup, parseWorkoutBackup, mergeWorkoutBackup, stravaActivityTitle, stravaAuthorizeUrl, parseStravaCallback, stravaScopeOk, stravaDuplicateId, validStravaAppDetails, stravaRideUploaded };\n${HOOK}`);
+appJs = appJs.replace(HOOK, `  globalThis.__app = { state, jumpToBlock, shiftGear, currentTargetRpe, rpeDescription, getRideClockSec, getRideTotalSec, pausedSecondTick, updateCurveCache, getGraphScale, sameLoadGear, rampWattsAt, getActiveErgBlock, rpeNumberColor, toggleSprintMode, resumeErg, toggleErg, workoutSecondTick, getPlanRemainingSec, handleClickButtons, buildBlocksFromText, recordTelemetryTick, finalizeCurrentLap, buildFitBinary, upsertWorkout, workoutFileName, workoutNameFromFile, buildWorkoutBackup, parseWorkoutBackup, mergeWorkoutBackup, stravaActivityTitle, stravaAuthorizeUrl, parseStravaCallback, stravaScopeOk, stravaDuplicateId, validStravaAppDetails, stravaRideUploaded };\n${HOOK}`);
 
 // --- Sandbox with a tiny DOM stub (every getElementById returns null; the app is null-safe) ---
 let nowMs = 1000;
+let confirmAnswer = true; // what the stubbed popup answers (OK / Cancel)
 const sandbox = {
   console,
   document: { readyState: 'loading', addEventListener() {}, getElementById: () => null, visibilityState: 'visible', body: { classList: { contains: () => false } } },
   navigator: {},
   performance: { now: () => nowMs },
   localStorage: { getItem: () => null, setItem() {}, removeItem() {} },
+  confirm: () => confirmAnswer,
   setTimeout, clearTimeout, setInterval, clearInterval, URLSearchParams, TextEncoder, DataView, ArrayBuffer, Uint8Array, Math, Date, JSON
 };
 sandbox.window = sandbox;
@@ -484,6 +486,42 @@ check('FIT: session totals (time, work kJ, max power)', [session.totalTimerTime,
   combo('+');
   check('ERG: a sprint left on still lets Click switch ERG', [!!app.getActiveErgBlock(), state.inSprintMode], [false, false]);
   state.workoutRunning = false; state.parsedBlocks = [];
+}
+
+// --- RPE descriptions: a range shows how both ends feel ---
+check('RPE text: a single RPE gives one description', app.rpeDescription('5'), 'Hard · stronger breathing');
+check('RPE text: a range gives both ends', app.rpeDescription('3-4'), '3: Moderate · full sentences\n4: Somewhat hard · rhythmic breathing');
+check('RPE text: a range inside one feel gives it once', app.rpeDescription('6-7'), 'Harder to very hard · few words');
+
+// --- Ride end: a popup; keep riding adds a recorded free ride, finish ends the ride ---
+{
+  const startRide = () => {
+    state.parsedBlocks = app.buildBlocksFromText('1 min easy\n1 min tempo', 300);
+    Object.assign(state, { records: [], laps: [], currentLapRecords: [], stops: [], stoppedNow: false, totalDistanceM: 0, totalWorkJ: 0, recordingStartTime: null, currentLapStartMs: null, workoutRunning: true, workoutFinished: false, endPrompt: false, jumpGraceSec: 0, liveWatts: 180, liveCadence: 90, cadenceSeen: true });
+    app.jumpToBlock(0);
+  };
+  let t = Date.UTC(2026, 11, 17, 7, 0, 0);
+  const tick = (n) => { for (let k = 0; k < n; k++) app.workoutSecondTick(t += 1000, false); };
+  confirmAnswer = false;                         // "Keep riding"
+  startRide(); tick(120);
+  check('Ride end: keep riding adds a free ride after the plan', [state.parsedBlocks.length, state.parsedBlocks[2].isFree, state.currentBlockIndex, state.workoutFinished], [3, true, 2, false]);
+  tick(400);
+  check('Ride end: the free ride runs on past its first 5 min, every second recorded', [state.workoutFinished, state.records.length, state.blockElapsed, app.getPlanRemainingSec()], [false, 520, 400, 0]);
+  app.finalizeCurrentLap(t);
+  const fit = app.buildFitBinary();
+  const { messages } = new Decoder(Stream.fromByteArray(Array.from(fit))).read();
+  check('Ride end: the .FIT holds the free ride as its own lap', [messages.recordMesgs.length, messages.lapMesgs.length, Math.round(messages.lapMesgs[2].totalTimerTime)], [520, 3, 400]);
+  confirmAnswer = true;                          // "Finish ride"
+  startRide(); tick(120);
+  check('Ride end: finish ends the ride at the plan end', [state.workoutFinished, state.records.length, state.parsedBlocks.length], [true, 120, 2]);
+  state.workoutRunning = false; state.workoutFinished = false; state.parsedBlocks = [];
+}
+
+// --- Zone colours: RPE 3, 4 and 3-4 share Z2 green; RPE 5 is Z3 ---
+{
+  const blk = { targetRpe: '3', targetWatts: 200 };
+  check('Colours: RPE 3, 4 and 3-4 are all Z2', ['3', '4', '3-4'].map((r) => app.rpeNumberColor(blk, r)), ['#34d399', '#34d399', '#34d399']);
+  check('Colours: RPE 5 is Z3, 8-9 Z5, sprint purple', [app.rpeNumberColor(blk, '5'), app.rpeNumberColor(blk, '8-9'), app.rpeNumberColor(blk, '10')], ['#fde047', '#f87171', '#c084fc']);
 }
 
 console.log(`\n${passes} passed, ${failures} failed`);

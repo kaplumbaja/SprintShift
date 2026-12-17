@@ -41,7 +41,7 @@
     .rh-hero .rh-sub { font-size: clamp(1.2rem, min(2.4vw, 4vh), 2.4rem); }
     .rh-cad { color: #7dd3fc; }
     .rh-interval-text { font-size: clamp(0.85rem, min(1.25vw, 2.2vh), 1.25rem); color: #94a3b8; line-height: 1.25; margin-top: 0.6rem; }
-    .rh-hero .rh-desc { color: #94a3b8; line-height: 1.25; }
+    .rh-hero .rh-desc { color: #94a3b8; line-height: 1.25; white-space: pre-line; }
     .rh-peak { color: #fda4af; margin-top: 0.15rem; }
     .rh-progress { height: 0.45rem; background: #1e293b; border-radius: 9999px; margin-top: 0.6rem; overflow: hidden; }
     .rh-progress > div { height: 100%; width: 0; background: #34d399; border-radius: 9999px; transition: width .9s linear; }
@@ -68,8 +68,7 @@
     #ergNotice .erg-hint { color: #a5b4fc; font-weight: 500; }
     #btnErgOn { flex: 0 0 auto; padding: 0.45rem 1rem; border-radius: 9999px; background: #6366f1; color: #fff; font-weight: 800; cursor: pointer; }
     #btnErgOn:hover { background: #818cf8; }
-    #rhHeroTile.rh-sprint { border-color: #f43f5e; }
-    #rhHeroTile.rh-sprint .rh-num { color: #fb7185; }
+    #rhHeroTile.rh-sprint { border-color: #a855f7; }
     #rhHeroTile.rh-erg .rh-num { color: #a5b4fc; }
     #rhNext { flex: 0 0 auto; display: flex; align-items: center; gap: 1rem; margin-bottom: 0.5rem; padding: 0.45rem 0.8rem; background: #020617; border: 1px solid #1e293b; border-radius: 0.75rem; font-size: clamp(0.9rem, 1.3vw, 1.2rem); font-weight: 600; color: #e2e8f0; font-variant-numeric: tabular-nums; }
     #rhNextText { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
@@ -204,7 +203,7 @@
         </div>
         <div class="rh-tile">
           <div class="rh-label">Heart rate</div>
-          <div class="rh-num" style="color:#fb7185"><span id="rhHr">&mdash;</span><span class="rh-unit"> bpm</span></div>
+          <div class="rh-num" style="color:#fecdd3"><span id="rhHr">&mdash;</span><span class="rh-unit"> bpm</span></div>
         </div>
       </div>
     </section>
@@ -470,10 +469,11 @@
           <span class="flex items-center gap-1 text-cyan-300 mr-1"><span class="w-3 h-0.5 bg-cyan-300 inline-block"></span>Actual W</span>
           <span class="flex items-center gap-1 text-slate-400"><span class="w-2.5 h-2.5 rounded-sm bg-slate-500 inline-block"></span>Z1</span>
           <span class="flex items-center gap-1 text-emerald-400"><span class="w-2.5 h-2.5 rounded-sm bg-emerald-500 inline-block"></span>Z2</span>
-          <span class="flex items-center gap-1 text-amber-400"><span class="w-2.5 h-2.5 rounded-sm bg-amber-400 inline-block"></span>Z3</span>
+          <span class="flex items-center gap-1" style="color:#fde047"><span class="w-2.5 h-2.5 rounded-sm inline-block" style="background:#facc15"></span>Z3</span>
           <span class="flex items-center gap-1 text-orange-400"><span class="w-2.5 h-2.5 rounded-sm bg-orange-500 inline-block"></span>Z4 FTP</span>
-          <span class="flex items-center gap-1 text-rose-500"><span class="w-2.5 h-2.5 rounded-sm bg-rose-500 inline-block"></span>Z5+</span>
-          <span class="flex items-center gap-1 text-red-500"><span class="w-2.5 h-2.5 rounded-sm bg-red-600 inline-block"></span>Sprint</span>
+          <span class="flex items-center gap-1" style="color:#f87171"><span class="w-2.5 h-2.5 rounded-sm inline-block" style="background:#ef4444"></span>Z5</span>
+          <span class="flex items-center gap-1" style="color:#c084fc"><span class="w-2.5 h-2.5 rounded-sm inline-block" style="background:#a855f7"></span>Sprint</span>
+          <span class="flex items-center gap-1 ml-1" style="color:#fecdd3"><span class="w-3 h-0.5 inline-block" style="background:#fecdd3"></span>HR</span>
         </div>
       </div>
 
@@ -732,6 +732,7 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
     stoppedNow: false,
     cadenceSeen: false,
     workoutRunning: false,
+    endPrompt: false,    // the plan is done and the "Ride complete" popup waits for an answer
     // Paused mid-ride: the ticker keeps recording the break (as a stop) so the .FIT holds it too
     pauseRecording: false,
     pauseSec: 0,
@@ -1593,10 +1594,23 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
     return String(Math.round((r.from + (r.to - r.from) * f) * 2) / 2);
   }
 
+  // Colour of the target RPE number: its zone colour, the same as the block in the graph
+  function rpeNumberColor(block, rpe) {
+    if (!block || block.isErg) return '';
+    const nums = String(rpe || '').split('→').pop().split(/\s*[-–]\s*/).map(parseFloat).filter(Number.isFinite);
+    if (block.isSprint || !nums.length) return getBlockZoneStyle(block, getFtp()).stroke;
+    return zoneStyleForRpe(nums.reduce((a, v) => a + v, 0) / nums.length).stroke;
+  }
+
+  // How an RPE feels; a range ("3-4") gives both ends, one per line, when they feel different
   function rpeDescription(rpe) {
-    const n = parseFloat(String(rpe || '').split(/[-–→]/).pop());
-    if (!Number.isFinite(n)) return '';
-    return RPE_FEEL.find(([max]) => n <= max)[1];
+    const feel = (n) => RPE_FEEL.find(([max]) => n <= max)[1];
+    const nums = String(rpe || '').split('→').pop().split(/\s*[-–]\s*/).map(parseFloat).filter(Number.isFinite);
+    if (!nums.length) return '';
+    const lo = nums[0];
+    const hi = nums[nums.length - 1];
+    if (nums.length < 2 || feel(lo) === feel(hi)) return feel(hi);
+    return `${lo}: ${feel(lo)}\n${hi}: ${feel(hi)}`;
   }
 
   // The current interval's text under its timer: shrinks a long text until the tile holds all of it
@@ -1626,7 +1640,7 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
     const sprintGear = state.inSprintMode && !activeErg;
 
     // Interval
-    setText('rhTimer', block ? formatDuration(state.blockTimeLeft) : '00:00');
+    setText('rhTimer', block ? formatDuration(block.isFree ? state.blockElapsed : state.blockTimeLeft) : '00:00');
     setText('rhBlock', block ? `${state.currentBlockIndex + 1}/${blocks.length}` : '0/0');
     const prog = byId('rhProgress');
     if (prog) prog.style.width = block && block.duration ? `${Math.min(100, (state.blockElapsed / block.duration) * 100)}%` : '0%';
@@ -1650,9 +1664,13 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
     fitIntervalText(block ? block.description : '');
     if (block && block.isErg) {
       setText('rhRpe', 'ERG');
+      const rpeEl = byId('rhRpe');
+      if (rpeEl) rpeEl.style.color = '';
       setText('rhRef', isErgOff() ? `Off · target ${ergWattsNow(block)} W` : block.isRamp ? `Ramp ${block.rampStartWatts}→${block.targetWatts} W` : `Locked to ${block.targetWatts} W`);
     } else {
       setText('rhRpe', rpeNow || '—');
+      const rpeEl = byId('rhRpe');
+      if (rpeEl) rpeEl.style.color = rpeNumberColor(block, rpeNow);
       setText('rhRef', block ? `~${rampWattsAt(block, state.blockElapsed)} W` : '—');
     }
 
@@ -3141,24 +3159,19 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
       return;
     }
 
-    const zoneColors = {
-      easy: 'border-l-emerald-500 bg-slate-950/80',
-      tempo: 'border-l-amber-500 bg-slate-950/80',
-      hard: 'border-l-orange-500 bg-slate-950/80',
-      sprint: 'border-l-rose-500 bg-rose-950/30'
-    };
+    const ftp = getFtp();
 
     const autoRamp = isToggleOn('autoRampToggle');
     const autoSprint = isToggleOn('autoSprintToggle');
     container.innerHTML = state.parsedBlocks.map((b, idx) => {
       const isActive = idx === state.currentBlockIndex;
-      const borderClass = zoneColors[blockQueueZone(b)] || zoneColors.easy;
+      const zone = getBlockZoneStyle(b, ftp); // same colour as the block in the graph
       const activeRing = isActive ? 'ring-1 ring-blue-500 bg-slate-900' : '';
       const modeBadge = b.isErg
         ? `<span class="text-[10px] px-1.5 py-0.2 rounded bg-indigo-500/20 text-indigo-300 font-bold">ERG ${b.targetWatts}W</span>`
-        : b.targetRpe ? `<span class="text-[10px] px-1.5 py-0.2 rounded bg-amber-500/15 text-amber-300 font-bold">RPE ${escapeHtml(b.targetRpe)}</span>` : '';
+        : b.targetRpe ? `<span class="text-[10px] px-1.5 py-0.2 rounded bg-slate-800 font-bold" style="color:${zone.stroke}">RPE ${escapeHtml(b.targetRpe)}</span>` : '';
       return `
-        <div data-block-idx="${idx}" class="block-row cursor-pointer p-2.5 rounded-lg border border-slate-800/90 border-l-4 ${borderClass} ${activeRing} flex items-center justify-between gap-3 hover:bg-slate-800/60 transition">
+        <div data-block-idx="${idx}" class="block-row cursor-pointer p-2.5 rounded-lg border border-slate-800/90 border-l-4 bg-slate-950/80 ${activeRing} flex items-center justify-between gap-3 hover:bg-slate-800/60 transition" style="border-left-color:${zone.fill}">
           <div class="min-w-0">
             <div class="flex items-center gap-2 flex-wrap">
               <span class="text-[10px] font-extrabold uppercase tracking-wider text-slate-400">${escapeHtml(b.section)}</span>
@@ -3196,29 +3209,26 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
   }
 
   // Graph colour for a planned block: by its RPE on the rider's scale, by power when it has none
-  //   RPE <3 Z1 · 3-3.5 Z2 · 4-5 Z3 tempo · 6-7 Z4 threshold · 8-9 Z5 · 10 sprint
+  //   RPE <3 Z1 · 3-4 Z2 · 4.5-5 Z3 tempo · 6-7 Z4 threshold · 8-9 Z5 · 10 sprint
   function getBlockZoneStyle(b, ftp) {
     const r = blockRpeValue(b);
     if (b.isSprint || r === null) return getPowerZoneStyle(b.targetWatts, ftp, b.isSprint);
+    return zoneStyleForRpe(r);
+  }
+
+  function zoneStyleForRpe(r) {
     if (r >= 10) return ZONE_STYLES.sprint;
     if (r >= 8) return ZONE_STYLES.z5;
     if (r >= 6) return ZONE_STYLES.z4;
-    if (r >= 4) return ZONE_STYLES.z3;
+    if (r >= 4.5) return ZONE_STYLES.z3;
     if (r >= 3) return ZONE_STYLES.z2;
     return ZONE_STYLES.z1;
   }
 
-  // Queue row colour (easy / tempo / hard / sprint), by RPE like the graph
-  function blockQueueZone(b) {
-    const r = blockRpeValue(b);
-    if (b.isSprint) return 'sprint';
-    if (r === null) return b.zone;
-    return r >= 10 ? 'sprint' : r >= 6 ? 'hard' : r >= 4 ? 'tempo' : 'easy';
-  }
 
   const ZONE_STYLES = {
-    sprint: { zone: 'Z6/Sprint', fill: '#dc2626', stroke: '#f87171' }, // Deep Red (highest zone)
-    z5: { zone: 'Z5 VO2', fill: '#f43f5e', stroke: '#fb7185' },        // Rose-Red
+    sprint: { zone: 'Z6/Sprint', fill: '#a855f7', stroke: '#c084fc' }, // Purple (above the red zones)
+    z5: { zone: 'Z5 VO2', fill: '#ef4444', stroke: '#f87171' },        // Red
     z4: { zone: 'Z4 Threshold', fill: '#f97316', stroke: '#fb923c' },  // Orange
     z3: { zone: 'Z3 Tempo', fill: '#facc15', stroke: '#fde047' },      // Yellow/Amber
     z2: { zone: 'Z2 Endurance', fill: '#10b981', stroke: '#34d399' },  // Emerald
@@ -3335,7 +3345,7 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
   // Lines over a stretch of the workout ridden before (after jumping back) get their own colours
   const CURVE_COLORS = {
     power: { first: '#67e8f9', repeat: '#a5b4fc' },
-    hr: { first: '#fb7185', repeat: '#f0abfc' }
+    hr: { first: '#fecdd3', repeat: '#f0abfc' }
   };
 
   // Incrementally converts recorded samples into polyline segments (cached between frames).
@@ -3469,20 +3479,27 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
   // In-page OK / Cancel dialog. Unlike window.confirm it doesn't make Chrome leave full screen,
   // so the ride view stays up. onOk runs only after OK.
   let pendingConfirm = null;
+  let pendingCancel = null;
   let pendingJump = null; // the target of an open jump popup, moved by the nudge buttons
   // jump: a graph-jump target, which shows the nudge buttons
-  function askConfirm(title, text, onOk, jump) {
+  function askConfirm(title, text, onOk, jump, opts = {}) {
     const dlg = byId('confirmDialog');
     if (!dlg || typeof dlg.showModal !== 'function') {
       if (window.confirm(`${title}\n\n${text}`)) onOk();
+      else if (opts.onCancel) opts.onCancel();
       return;
     }
     pendingConfirm = onOk;
+    pendingCancel = opts.onCancel || null;
     pendingJump = jump || null;
+    setText('btnConfirmOk', opts.ok || 'OK');
+    setText('btnConfirmCancel', opts.cancel || 'Cancel');
     const nudge = byId('jumpNudge');
     if (nudge) nudge.classList.toggle('hidden', !pendingJump);
     setText('confirmDialogTitle', title);
     setText('confirmDialogText', text);
+    const textEl = byId('confirmDialogText');
+    if (textEl) textEl.classList.toggle('hidden', !text);
     if (!dlg.open) dlg.showModal();
     const ok = byId('btnConfirmOk');
     if (ok) ok.focus();
@@ -3491,7 +3508,9 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
   function closeConfirm(confirmed) {
     const dlg = byId('confirmDialog');
     const onOk = pendingConfirm;
+    const onCancel = pendingCancel;
     pendingConfirm = null;
+    pendingCancel = null;
     pendingJump = null;
     const nudge = byId('jumpNudge');
     if (nudge) nudge.classList.add('hidden');
@@ -3499,6 +3518,7 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
     // Closing hands focus back to the last button pressed (often Pause): Enter would press it again
     if (document.activeElement && document.activeElement !== document.body && document.activeElement.blur) document.activeElement.blur();
     if (confirmed && onOk) onOk();
+    if (!confirmed && onCancel) onCancel();
   }
 
   function jumpLabel(target) {
@@ -3673,7 +3693,8 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
     const bar = byId('nextBlockBar');
     const next = state.parsedBlocks[state.currentBlockIndex + 1];
     if (!next) {
-      setText('nextBlockText', state.parsedBlocks.length ? 'Last interval – finish strong' : '—');
+      const cur = state.parsedBlocks[state.currentBlockIndex];
+      setText('nextBlockText', !state.parsedBlocks.length ? '—' : cur && cur.isFree ? 'Free ride · press End to finish' : 'Last interval – finish strong');
       if (bar) bar.classList.remove('border-rose-500/60');
       return;
     }
@@ -3700,7 +3721,7 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
       if (descEl) descEl.textContent = 'No workout loaded';
       if (badgeEl) badgeEl.textContent = 'READY';
       if (targetEl) targetEl.textContent = '—';
-      if (targetRpeEl) targetRpeEl.textContent = '—';
+      if (targetRpeEl) { targetRpeEl.textContent = '—'; targetRpeEl.style.color = ''; }
       if (totalTimeEl) totalTimeEl.textContent = '00:00 / 00:00';
       if (plannedEndEl) plannedEndEl.textContent = '--:--';
       if (graphTimeBadge) graphTimeBadge.textContent = '00:00 / 00:00 • End --:--';
@@ -3723,7 +3744,7 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
 
     const block = state.parsedBlocks[state.currentBlockIndex];
     renderNextBlockBar();
-    if (timerEl) timerEl.textContent = formatDuration(state.blockTimeLeft);
+    if (timerEl) timerEl.textContent = formatDuration(block.isFree ? state.blockElapsed : state.blockTimeLeft);
     if (descEl) descEl.textContent = `[${block.section}] ${block.description}`;
     if (badgeEl) {
       badgeEl.textContent = block.isErg
@@ -3731,7 +3752,9 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
         : `${state.currentBlockIndex + 1}/${state.parsedBlocks.length}`;
     }
     if (targetRpeEl) {
-      targetRpeEl.textContent = currentTargetRpe(block, state.blockElapsed) || '—';
+      const rpeNow = currentTargetRpe(block, state.blockElapsed);
+      targetRpeEl.textContent = rpeNow || '—';
+      targetRpeEl.style.color = rpeNumberColor(block, rpeNow);
     }
     if (targetEl) {
       targetEl.textContent = block.isErg ? `${ergWattsNow(block)}W (ERG${isErgOff() ? ' off' : ''})` : `~${rampWattsAt(block, state.blockElapsed)}W`;
@@ -3762,6 +3785,8 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
     return state.records.length;
   }
   function getPlanRemainingSec() {
+    const cur = state.parsedBlocks[state.currentBlockIndex];
+    if (cur && cur.isFree) return 0; // open-ended: the ride ends when you press End
     const plan = state.parsedBlocks.reduce((sum, b) => sum + b.duration, 0);
     return Math.max(0, plan - getWorkoutElapsedSec());
   }
@@ -3886,6 +3911,11 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
       state.stoppedNow = false;
       log('Pedalling again: interval timer running.');
     }
+    if (state.endPrompt) {
+      // Plan done, popup open: every second is still recorded, the plan doesn't move on
+      recordTelemetryTick(tickMs);
+      return;
+    }
     state.blockTimeLeft--;
     state.blockElapsed++;
     recordTelemetryTick(tickMs);
@@ -3903,14 +3933,23 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
     if (sprintNext && state.blockTimeLeft <= 5 && state.blockTimeLeft > 0) {
       setSprintWarning(true);
       if (isLive) beep(state.blockTimeLeft <= 3 ? 1320 : 990, 0.1);
-    } else if (isLive && state.blockTimeLeft <= 3 && state.blockTimeLeft > 0) {
+    } else if (isLive && state.blockTimeLeft <= 3 && state.blockTimeLeft > 0 && !(activeBlock && activeBlock.isFree)) {
       beep(740, 0.08);
     }
 
+    if (state.blockTimeLeft <= 0 && activeBlock && activeBlock.isFree) {
+      // Free ride has no end: it grows a minute at a time until you press End
+      activeBlock.duration += 60;
+      state.blockTimeLeft += 60;
+      return;
+    }
     if (state.blockTimeLeft <= 0) {
       const nextIdx = state.currentBlockIndex + 1;
       if (nextIdx >= state.parsedBlocks.length) {
-        finishWorkout(tickMs);
+        state.endPrompt = true;
+        if (isLive) beep(1320, 0.35);
+        log('Plan complete: finish the ride or keep riding?');
+        askRideEnd();
         return;
       }
       if (isLive) beep(1046, 0.18);
@@ -3921,6 +3960,7 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
 
   function finishWorkout(endMs) {
     state.workoutFinished = true;
+    state.endPrompt = false;
     setSprintWarning(false);
     finalizeCurrentLap(endMs || Date.now());
     state.workoutRunning = false;
@@ -3938,6 +3978,37 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
     log(`Workout complete (${state.records.length}s recorded). Click "Download .FIT" to export.`);
     renderStrava();
     maybeAutoUploadToStrava();
+    if (isRideView()) setRideView(false); // the ride is over: back to Setup for the .FIT and Strava
+  }
+
+  // --- RIDE END ---
+  // An open-ended easy interval after the plan: recorded as its own lap, ends with End
+  function makeFreeRideBlock(sec = 300) {
+    return {
+      section: 'EXTRA', duration: sec, description: 'Free ride', targetWatts: Math.round(getFtp() * 0.5),
+      targetRpe: '2', isErg: false, zone: 'easy', isSprint: false, isRamp: false, isFree: true
+    };
+  }
+
+  function askRideEnd() {
+    askConfirm('Ride complete', '',
+      () => { if (state.endPrompt) finishWorkout(Date.now()); },
+      null, { ok: 'End ride', cancel: 'Continue free ride', onCancel: keepRiding });
+  }
+
+  function keepRiding() {
+    if (!state.endPrompt || state.workoutFinished) return;
+    state.endPrompt = false;
+    state.parsedBlocks.push(makeFreeRideBlock());
+    renderTimeline();
+    jumpToBlock(state.parsedBlocks.length - 1);
+    renderPowerGraph();
+    state.jumpGraceSec = 0;
+    if (state.inSprintMode) setSprintState(false);
+    state.gear = state.savedRecoveryGear || state.gear;
+    updateGearUI();
+    saveSession();
+    log('Free ride: recording until you press End.');
   }
 
   function toggleWorkoutTimer() {
@@ -4008,6 +4079,7 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
 
   function resetWorkoutTimer() {
     state.workoutFinished = false;
+    state.endPrompt = false;
     if (state.records.length > 0) {
       const mins = formatDuration(state.records.length);
       const msg = state.exportedSinceLastChange
@@ -4087,6 +4159,7 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
         currentBlockIndex: state.currentBlockIndex,
         blockElapsed: state.blockElapsed,
         blockTimeLeft: state.blockTimeLeft,
+        freeRideSec: (state.parsedBlocks.find((b) => b.isFree) || {}).duration || 0,
         stops: state.stops,
         coachText: inputEl ? inputEl.value : '',
         workoutName: cleanWorkoutName((byId('workoutName') || {}).value),
@@ -4154,6 +4227,7 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
     if (ftpEl && data.ftp) ftpEl.value = String(data.ftp);
     saveSettings();
     parseCoachWorkout({ skipConfirm: true });
+    if (data.freeRideSec && state.parsedBlocks.length) state.parsedBlocks.push(makeFreeRideBlock(data.freeRideSec));
 
     state.records = data.records;
     state.stops = Array.isArray(data.stops) ? data.stops : [];
@@ -5536,6 +5610,8 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
       if (btn) nudgeJump(parseInt(btn.getAttribute('data-nudge'), 10));
     });
     const confirmDlg = byId('confirmDialog');
+    // Esc counts as Cancel (for the ride end: keep riding), so nothing is left waiting
+    if (confirmDlg) confirmDlg.addEventListener('cancel', (e) => { e.preventDefault(); closeConfirm(false); });
     if (confirmDlg) confirmDlg.addEventListener('keydown', (e) => {
       if (!pendingJump || (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight')) return;
       e.preventDefault();
