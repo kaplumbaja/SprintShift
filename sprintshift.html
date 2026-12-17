@@ -62,6 +62,12 @@
     #rhGearTile.rh-sprint { background: #4c0519; border-color: #f43f5e; }
     #rhGearTile.rh-sprint .rh-label, #rhGearTile.rh-sprint .rh-sub { color: #fecdd3; }
     #rhGearTile.rh-erg { background: #1e1b4b; border-color: #6366f1; }
+    #ergNotice { position: fixed; left: 50%; bottom: 1.25rem; transform: translateX(-50%); z-index: 60; display: flex; align-items: center; gap: 0.9rem; max-width: calc(100vw - 2rem); padding: 0.6rem 0.7rem 0.6rem 1.1rem; background: #1e1b4b; border: 1px solid #6366f1; border-radius: 9999px; color: #e0e7ff; font-weight: 600; font-size: clamp(0.9rem, 1.3vw, 1.15rem); box-shadow: 0 10px 30px rgba(0,0,0,.45); }
+    #ergNotice.hidden { display: none; }
+    .erg-tap { cursor: pointer; user-select: none; }
+    #ergNotice .erg-hint { color: #a5b4fc; font-weight: 500; }
+    #btnErgOn { flex: 0 0 auto; padding: 0.45rem 1rem; border-radius: 9999px; background: #6366f1; color: #fff; font-weight: 800; cursor: pointer; }
+    #btnErgOn:hover { background: #818cf8; }
     #rhHeroTile.rh-sprint { border-color: #f43f5e; }
     #rhHeroTile.rh-sprint .rh-num { color: #fb7185; }
     #rhHeroTile.rh-erg .rh-num { color: #a5b4fc; }
@@ -161,6 +167,10 @@
     </div>
 
     <!-- Ride view tiles: values are copied from the app state by renderRideHud() -->
+    <div id="ergNotice" class="hidden" role="status">
+      <span>ERG off: you're shifting on gears. <span class="erg-hint">Tap the gear, Sprint (both buttons) or E turns it back on.</span></span>
+      <button id="btnErgOn" type="button">ERG back on</button>
+    </div>
     <section id="rideHud" class="ride-only">
       <div class="rh-col">
         <div id="rhIntervalTile" class="rh-tile">
@@ -725,8 +735,9 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
     // Paused mid-ride: the ticker keeps recording the break (as a stop) so the .FIT holds it too
     pauseRecording: false,
     pauseSec: 0,
-    jumpGraceSec: 0,
-    rampBaseGears: {},   // gear-ramp block index -> the gear it was entered with (auto ramp adds 1 per 30 s)     // seconds after a graph jump in which 0 rpm doesn't hold the interval timer
+    jumpGraceSec: 0,     // seconds after a graph jump in which 0 rpm doesn't hold the interval timer
+    rampBaseGears: {},   // gear-ramp block index -> the gear it was entered with (auto ramp adds 1 per 30 s)
+    ergOffBlock: -1,     // ERG interval the rider left by shifting: gears until "ERG back on" or the next interval
     workoutTimerId: null,
     nextTickMs: 0,       // wall-clock time of the next whole workout second to process
     tickWorker: null,    // Web Worker ticker (not throttled in background tabs)
@@ -912,7 +923,7 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
   function getActiveErgBlock() {
     if (!state.parsedBlocks.length) return null;
     const block = state.parsedBlocks[state.currentBlockIndex];
-    if (block && block.isErg && (state.workoutRunning || state.blockElapsed > 0)) {
+    if (block && block.isErg && state.ergOffBlock !== state.currentBlockIndex && (state.workoutRunning || state.blockElapsed > 0)) {
       return block;
     }
     return null;
@@ -941,7 +952,11 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
     const badgeEl = byId('modeBadge');
     const cardEl = byId('gearCard');
 
-    if (gearEl) gearEl.textContent = activeErg ? `${ergWattsNow(activeErg)}W` : String(state.gear);
+    if (gearEl) {
+      gearEl.textContent = activeErg ? `${ergWattsNow(activeErg)}W` : String(state.gear);
+      gearEl.classList.toggle('erg-tap', !!activeErg || isErgOff());
+      gearEl.title = activeErg ? 'Click to shift on gears' : isErgOff() ? 'Click to turn ERG back on' : '';
+    }
     if (loadEl) {
       loadEl.textContent = activeErg
         ? `ERG ${activeErg.isRamp ? 'ramp' : 'Locked'} to ${ergWattsNow(activeErg)}W (FTP-based)`
@@ -977,7 +992,51 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
     }
   }
 
+  // An ERG interval the rider left by shifting: the trainer follows the gears until ERG is back on
+  function isErgOff() {
+    const block = state.parsedBlocks[state.currentBlockIndex];
+    return !!(block && block.isErg && state.ergOffBlock === state.currentBlockIndex);
+  }
+
+  function renderErgNotice() {
+    const el = byId('ergNotice');
+    if (el) el.classList.toggle('hidden', !isErgOff());
+  }
+
+  function leaveErg() {
+    state.ergOffBlock = state.currentBlockIndex;
+    beep(660, 0.12);
+    log('ERG off: shifting on gears for this interval.');
+    renderErgNotice();
+  }
+
+  function resumeErg() {
+    if (!isErgOff()) return;
+    state.ergOffBlock = -1;
+    beep(880, 0.12);
+    log('ERG back on.');
+    renderErgNotice();
+    updateGearUI();
+  }
+
+  // A click on the gear (or E) in an ERG interval switches between ERG and the gears
+  function toggleErg() {
+    if (getActiveErgBlock()) {
+      leaveErg();
+      updateGearUI();
+    } else {
+      resumeErg();
+    }
+  }
+
+  // Leaving ERG ends with the interval: the next one (or a jump) follows the plan again
+  function clearErgOff() {
+    state.ergOffBlock = -1;
+    renderErgNotice();
+  }
+
   function shiftGear(delta) {
+    if (getActiveErgBlock()) leaveErg(); // a shift in ERG means the rider wants the gears
     state.gear = Math.max(1, state.gear + delta);
     if (state.inSprintMode) {
       state.sprintGear = state.gear;
@@ -1013,6 +1072,8 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
   }
 
   function toggleSprintMode() {
+    // ERG left by shifting: the Sprint press (both Click buttons, Space) turns it back on
+    if (isErgOff() && !state.inSprintMode) return resumeErg();
     setSprintState(!state.inSprintMode);
   }
 
@@ -1024,7 +1085,8 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
       t: now,
       gear: state.gear,
       savedRecoveryGear: state.savedRecoveryGear,
-      sprintGear: state.sprintGear
+      sprintGear: state.sprintGear,
+      ergOffBlock: state.ergOffBlock
     };
   }
 
@@ -1044,6 +1106,8 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
         state.gear = snap.gear;
         state.savedRecoveryGear = snap.savedRecoveryGear;
         state.sprintGear = snap.sprintGear;
+        state.ergOffBlock = snap.ergOffBlock;
+        renderErgNotice();
       }
       state.preShiftSnapshot = null;
       state.lastPlusTime = 0;
@@ -1582,7 +1646,7 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
     fitIntervalText(block ? block.description : '');
     if (block && block.isErg) {
       setText('rhRpe', 'ERG');
-      setText('rhRef', block.isRamp ? `Ramp ${block.rampStartWatts}→${block.targetWatts} W` : `Locked to ${block.targetWatts} W`);
+      setText('rhRef', isErgOff() ? `Off · target ${ergWattsNow(block)} W` : block.isRamp ? `Ramp ${block.rampStartWatts}→${block.targetWatts} W` : `Locked to ${block.targetWatts} W`);
     } else {
       setText('rhRpe', rpeNow || '—');
       setText('rhRef', block ? `~${rampWattsAt(block, state.blockElapsed)} W` : '—');
@@ -1590,12 +1654,13 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
 
     // Gear
     setText('rhGear', String(state.gear));
-    setText('rhGearLabel', activeErg ? 'Gear · ERG' : sprintGear ? 'Gear · sprint' : 'Gear');
+    setText('rhGearLabel', activeErg ? 'Gear · ERG' : isErgOff() ? 'Gear · ERG off' : sprintGear ? 'Gear · sprint' : 'Gear');
     setText('rhLoad', activeErg ? `ERG ${ergWattsNow(activeErg)} W` : `Load ${getLoadPercent().toFixed(0)}%`);
     const gearTile = byId('rhGearTile');
     if (gearTile) {
       gearTile.classList.toggle('rh-sprint', sprintGear);
       gearTile.classList.toggle('rh-erg', !!activeErg);
+      gearTile.classList.toggle('erg-tap', !!activeErg || isErgOff());
     }
     const max = byId('rhMax');
     if (max) max.classList.toggle('hidden', !!activeErg || !isAtMaxLoad());
@@ -2986,6 +3051,7 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
 
     state.parsedBlocks = blocks;
     state.rampBaseGears = {};
+    clearErgOff();
     state.currentBlockIndex = 0;
     state.blockElapsed = 0;
     state.blockTimeLeft = blocks.length > 0 ? blocks[0].duration : 0;
@@ -3551,6 +3617,7 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
       finalizeCurrentLap(lapEndMs || state.currentLapRecords[state.currentLapRecords.length - 1].timestampMs);
     }
     state.currentBlockIndex = index;
+    clearErgOff();
     state.blockElapsed = 0;
     state.stoppedNow = false; // a stop that goes on is counted from the new position
     const block = state.parsedBlocks[index];
@@ -3663,7 +3730,7 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
       targetRpeEl.textContent = currentTargetRpe(block, state.blockElapsed) || '—';
     }
     if (targetEl) {
-      targetEl.textContent = block.isErg ? `${ergWattsNow(block)}W (ERG)` : `~${rampWattsAt(block, state.blockElapsed)}W`;
+      targetEl.textContent = block.isErg ? `${ergWattsNow(block)}W (ERG${isErgOff() ? ' off' : ''})` : `~${rampWattsAt(block, state.blockElapsed)}W`;
     }
     renderRideHud();
   }
@@ -3953,6 +4020,7 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
     state.stops = [];
     state.stoppedNow = false;
     state.rampBaseGears = {};
+    clearErgOff();
     state.laps = [];
     state.currentLapStartMs = null;
     state.currentLapRecords = [];
@@ -5302,6 +5370,9 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
       ['btnDisconnectHr', disconnectHeartRate],
       ['btnMinus', () => shiftGear(-1)],
       ['btnPlus', () => shiftGear(1)],
+      ['btnErgOn', () => resumeErg()],
+      ['rhGearTile', toggleErg],
+      ['gearDisplay', toggleErg],
       ['btnSprint', toggleSprintMode],
       ['btnParse', parseCoachWorkout],
       ['btnWorkoutStart', toggleWorkoutTimer],
@@ -5429,6 +5500,8 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
       } else if (e.code === 'Space') {
         e.preventDefault();
         toggleSprintMode();
+      } else if (e.code === 'KeyE' && !e.metaKey && !e.ctrlKey && !e.altKey) {
+        toggleErg();
       } else if (e.code === 'KeyV' && !e.metaKey && !e.ctrlKey && !e.altKey) {
         setRideView(!isRideView());
       } else if (e.key === 'Escape' && isRideView()) {

@@ -15,7 +15,7 @@ const scripts = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => m
 let appJs = scripts[scripts.length - 1];
 const HOOK = '  if (document.readyState';
 if (!appJs.includes(HOOK)) throw new Error('Could not find the init hook in sprintshift.html');
-appJs = appJs.replace(HOOK, `  globalThis.__app = { state, jumpToBlock, shiftGear, currentTargetRpe, getRideClockSec, getRideTotalSec, pausedSecondTick, updateCurveCache, getGraphScale, sameLoadGear, rampWattsAt, handleClickButtons, buildBlocksFromText, recordTelemetryTick, finalizeCurrentLap, buildFitBinary, upsertWorkout, workoutFileName, workoutNameFromFile, buildWorkoutBackup, parseWorkoutBackup, mergeWorkoutBackup, stravaActivityTitle, stravaAuthorizeUrl, parseStravaCallback, stravaScopeOk, stravaDuplicateId, validStravaAppDetails, stravaRideUploaded };\n${HOOK}`);
+appJs = appJs.replace(HOOK, `  globalThis.__app = { state, jumpToBlock, shiftGear, currentTargetRpe, getRideClockSec, getRideTotalSec, pausedSecondTick, updateCurveCache, getGraphScale, sameLoadGear, rampWattsAt, getActiveErgBlock, toggleSprintMode, resumeErg, toggleErg, handleClickButtons, buildBlocksFromText, recordTelemetryTick, finalizeCurrentLap, buildFitBinary, upsertWorkout, workoutFileName, workoutNameFromFile, buildWorkoutBackup, parseWorkoutBackup, mergeWorkoutBackup, stravaActivityTitle, stravaAuthorizeUrl, parseStravaCallback, stravaScopeOk, stravaDuplicateId, validStravaAppDetails, stravaRideUploaded };\n${HOOK}`);
 
 // --- Sandbox with a tiny DOM stub (every getElementById returns null; the app is null-safe) ---
 let nowMs = 1000;
@@ -451,6 +451,27 @@ check('FIT: session totals (time, work kJ, max power)', [session.totalTimerTime,
   check('Gear ramp: back to the ramp start is the entry gear', state.gear, 8);
   check('Ramp watts: the target follows the position in the ramp', [app.rampWattsAt(state.parsedBlocks[1], 0) < app.rampWattsAt(state.parsedBlocks[1], 240), app.rampWattsAt(state.parsedBlocks[1], 480)], [true, state.parsedBlocks[1].targetWatts]);
   state.parsedBlocks = [];
+}
+
+// --- ERG: a shift leaves ERG for the interval; Sprint (or the button) turns it back on ---
+{
+  state.parsedBlocks = app.buildBlocksFromText('5 min easy\n5 min ERG 200W\n5 min ERG 220W', 300);
+  Object.assign(state, { rampBaseGears: {}, inSprintMode: false, workoutRunning: true, gear: 8, savedRecoveryGear: 8 });
+  app.jumpToBlock(1);
+  check('ERG: on in an ERG interval', !!app.getActiveErgBlock(), true);
+  app.shiftGear(1);
+  check('ERG: a shift leaves ERG and moves the gear', [!!app.getActiveErgBlock(), state.gear], [false, 9]);
+  app.toggleSprintMode();
+  check('ERG: Sprint turns ERG back on instead of sprinting', [!!app.getActiveErgBlock(), state.inSprintMode], [true, false]);
+  app.shiftGear(-1); app.resumeErg();
+  check('ERG: the button turns it back on', !!app.getActiveErgBlock(), true);
+  app.toggleErg();
+  check('ERG: a click on the gear switches to the gears', !!app.getActiveErgBlock(), false);
+  app.toggleErg();
+  check('ERG: a second click switches back to ERG', !!app.getActiveErgBlock(), true);
+  app.shiftGear(1); app.jumpToBlock(2);
+  check('ERG: the next ERG interval starts in ERG again', !!app.getActiveErgBlock(), true);
+  state.workoutRunning = false; state.parsedBlocks = [];
 }
 
 console.log(`\n${passes} passed, ${failures} failed`);
