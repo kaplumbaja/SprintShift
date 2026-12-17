@@ -108,6 +108,11 @@
     .jump-ok:hover { background: #10b981; }
     .jump-cancel { background: #1e293b; color: #cbd5e1; border: 1px solid #334155; }
     .jump-cancel:hover { background: #334155; }
+    .rpe-pick-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 0.5rem; margin-top: 1rem; }
+    .rpe-pick-grid button { background: #1e293b; border: 1px solid #334155; border-radius: 0.75rem; padding: 0.7rem 0; font-size: 1.35rem; font-weight: 800; cursor: pointer; font-variant-numeric: tabular-nums; }
+    .rpe-pick-grid button:hover, .rpe-pick-grid button:focus-visible { background: #334155; border-color: #64748b; outline: none; }
+    .rpe-pick-skip { display: block; margin: 1rem auto 0; background: none; border: 0; color: #94a3b8; font-size: 0.9rem; text-decoration: underline; cursor: pointer; }
+    .rpe-pick-skip:hover { color: #cbd5e1; }
     /* Jump popup: move the target by seconds before OK */
     .jump-nudge { display: flex; gap: 0.5rem; margin-top: 0.4rem; }
     .jump-nudge button { flex: 1; font-weight: 800; font-size: 1.05rem; border-radius: 0.75rem; padding: 0.6rem 0; cursor: pointer; background: #1e293b; color: #e2e8f0; border: 1px solid #334155; font-variant-numeric: tabular-nums; }
@@ -281,7 +286,12 @@
         </div>
         <p class="jump-hint">Arrow keys: &plusmn;1 s, with Shift &plusmn;10 s</p>
       </div>
-      <div class="strava-actions">
+      <!-- Overall ride RPE, shown after End ride (goes to the top of the Strava description) -->
+      <div id="rideRpeStep" class="hidden">
+        <div id="rideRpeGrid" class="rpe-pick-grid"></div>
+        <button id="btnRideRpeSkip" type="button" class="rpe-pick-skip">Skip</button>
+      </div>
+      <div id="confirmActions" class="strava-actions">
         <button id="btnConfirmOk" type="button" class="jump-ok">OK</button>
         <button id="btnConfirmCancel" type="button" class="jump-cancel">Cancel</button>
       </div>
@@ -733,6 +743,7 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
     cadenceSeen: false,
     workoutRunning: false,
     endPrompt: false,    // the plan is done and the "Ride complete" popup waits for an answer
+    rideRpe: null,                  // overall RPE given at the end of the ride (Strava summary)
     // Paused mid-ride: the ticker keeps recording the break (as a stop) so the .FIT holds it too
     pauseRecording: false,
     pauseSec: 0,
@@ -3481,17 +3492,23 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
   let pendingConfirm = null;
   let pendingCancel = null;
   let pendingJump = null; // the target of an open jump popup, moved by the nudge buttons
+  let pendingRpeStep = false; // OK first asks for the overall ride RPE, then confirms
+  let rpeStepShown = false;
   // jump: a graph-jump target, which shows the nudge buttons
   function askConfirm(title, text, onOk, jump, opts = {}) {
     const dlg = byId('confirmDialog');
     if (!dlg || typeof dlg.showModal !== 'function') {
-      if (window.confirm(`${title}\n\n${text}`)) onOk();
-      else if (opts.onCancel) opts.onCancel();
+      if (window.confirm(`${title}\n\n${text}`)) {
+        if (opts.rpeStep) state.rideRpe = typeof window.prompt === 'function' ? parseRideRpe(window.prompt('How hard was the ride overall? RPE 1-10')) : null;
+        onOk();
+      } else if (opts.onCancel) opts.onCancel();
       return;
     }
     pendingConfirm = onOk;
     pendingCancel = opts.onCancel || null;
     pendingJump = jump || null;
+    pendingRpeStep = !!opts.rpeStep;
+    showRideRpeStep(false);
     setText('btnConfirmOk', opts.ok || 'OK');
     setText('btnConfirmCancel', opts.cancel || 'Cancel');
     const nudge = byId('jumpNudge');
@@ -3505,13 +3522,48 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
     if (ok) ok.focus();
   }
 
+  // Pure: a typed ride RPE as a whole number 1-10, else null
+  function parseRideRpe(v) {
+    const n = Math.round(parseFloat(v));
+    return n >= 1 && n <= 10 ? n : null;
+  }
+
+  function showRideRpeStep(on) {
+    rpeStepShown = on;
+    const step = byId('rideRpeStep');
+    if (step) step.classList.toggle('hidden', !on);
+    const actions = byId('confirmActions');
+    if (actions) actions.style.display = on ? 'none' : ''; // .strava-actions sets display, so .hidden alone loses
+    if (!on) return;
+    setText('confirmDialogTitle', 'How hard was the ride overall?');
+    setText('confirmDialogText', '');
+    const textEl = byId('confirmDialogText');
+    if (textEl) textEl.classList.add('hidden');
+    const grid = byId('rideRpeGrid');
+    if (grid && !grid.children.length) {
+      grid.innerHTML = Array.from({ length: 10 }, (_, i) => `<button type="button" data-ride-rpe="${i + 1}" style="color:${zoneStyleForRpe(i + 1).stroke}">${i + 1}</button>`).join('');
+    }
+    const first = grid && grid.querySelector('button');
+    if (first) first.focus();
+  }
+
+  // The rider's overall RPE (or null for Skip) finishes the ride
+  function pickRideRpe(rpe) {
+    state.rideRpe = parseRideRpe(rpe);
+    pendingRpeStep = false;
+    closeConfirm(true);
+  }
+
   function closeConfirm(confirmed) {
+    if (confirmed && pendingRpeStep && !rpeStepShown) { showRideRpeStep(true); return; } // End ride: ask the RPE first
     const dlg = byId('confirmDialog');
     const onOk = pendingConfirm;
     const onCancel = pendingCancel;
     pendingConfirm = null;
     pendingCancel = null;
     pendingJump = null;
+    pendingRpeStep = false;
+    showRideRpeStep(false);
     const nudge = byId('jumpNudge');
     if (nudge) nudge.classList.add('hidden');
     if (dlg && dlg.open) dlg.close();
@@ -3993,7 +4045,7 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
   function askRideEnd() {
     askConfirm('Ride complete', '',
       () => { if (state.endPrompt) finishWorkout(Date.now()); },
-      null, { ok: 'End ride', cancel: 'Continue free ride', onCancel: keepRiding });
+      null, { ok: 'End ride', cancel: 'Continue free ride', onCancel: keepRiding, rpeStep: true });
   }
 
   function keepRiding() {
@@ -4074,7 +4126,7 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
       if (!state.records.length || state.workoutFinished) return;
       finishWorkout(Date.now());
       log('Workout ended early.');
-    });
+    }, null, { rpeStep: true });
   }
 
   function resetWorkoutTimer() {
@@ -4092,6 +4144,7 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
     stopTicker();
     updateWakeLock();
     state.recordingStartTime = null;
+    state.rideRpe = null;
     state.records = [];
     state.stops = [];
     state.stoppedNow = false;
@@ -4160,6 +4213,7 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
         blockElapsed: state.blockElapsed,
         blockTimeLeft: state.blockTimeLeft,
         freeRideSec: (state.parsedBlocks.find((b) => b.isFree) || {}).duration || 0,
+        rideRpe: state.rideRpe,
         stops: state.stops,
         coachText: inputEl ? inputEl.value : '',
         workoutName: cleanWorkoutName((byId('workoutName') || {}).value),
@@ -4227,6 +4281,7 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
     if (ftpEl && data.ftp) ftpEl.value = String(data.ftp);
     saveSettings();
     parseCoachWorkout({ skipConfirm: true });
+    state.rideRpe = parseRideRpe(data.rideRpe);
     if (data.freeRideSec && state.parsedBlocks.length) state.parsedBlocks.push(makeFreeRideBlock(data.freeRideSec));
 
     state.records = data.records;
@@ -5001,10 +5056,11 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
 
   // Pure: the ride summary for the Strava description, one line per interval in ride order,
   // so a coach can judge the workout at a glance
-  function buildRideSummary(laps, records, workoutName) {
+  function buildRideSummary(laps, records, workoutName, rideRpe) {
     const parts = (watts, cad, hr) => [`${watts} W`, cad !== 255 && cad != null ? `${cad} rpm` : '', hr !== 255 && hr != null ? `${hr} bpm` : ''];
     const join = (arr) => arr.filter(Boolean).join(' · ');
     const lines = [];
+    if (rideRpe) lines.push(`Overall RPE ${rideRpe}/10 · ${rpeDescription(String(rideRpe))}`);
     if (records.length) {
       let p = 0, c = 0, cn = 0, h = 0, hn = 0;
       for (const r of records) {
@@ -5457,7 +5513,7 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
         form.append('file', new Blob([fitBytes], { type: 'application/octet-stream' }), fileName);
         form.append('data_type', 'fit');
         form.append('name', title);
-        form.append('description', buildRideSummary(state.laps, state.records, (byId('workoutName') || {}).value));
+        form.append('description', buildRideSummary(state.laps, state.records, (byId('workoutName') || {}).value, state.rideRpe));
         form.append('trainer', '1');
         form.append('external_id', `sprintshift-${startMs}-${count}`);
         return form;
@@ -5535,6 +5591,7 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
       ['btnBtInfoClose', closeBtInfo],
       ['btnConfirmOk', () => closeConfirm(true)],
       ['btnConfirmCancel', () => closeConfirm(false)],
+      ['btnRideRpeSkip', () => pickRideRpe(null)],
       ['btnCopyFlag', copyFlagUrl],
       ['btnRideView', () => setRideView(true)],
       ['btnSetupView', () => setRideView(false)],
@@ -5675,7 +5732,12 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
     });
     const confirmDlg = byId('confirmDialog');
     // Esc counts as Cancel (for the ride end: keep riding), so nothing is left waiting
-    if (confirmDlg) confirmDlg.addEventListener('cancel', (e) => { e.preventDefault(); closeConfirm(false); });
+    if (confirmDlg) confirmDlg.addEventListener('cancel', (e) => { e.preventDefault(); if (rpeStepShown) pickRideRpe(null); else closeConfirm(false); });
+    const rpeGrid = byId('rideRpeGrid');
+    if (rpeGrid) rpeGrid.addEventListener('click', (e) => {
+      const btn = e.target && e.target.closest ? e.target.closest('[data-ride-rpe]') : null;
+      if (btn) pickRideRpe(btn.getAttribute('data-ride-rpe'));
+    });
     if (confirmDlg) confirmDlg.addEventListener('keydown', (e) => {
       if (!pendingJump || (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight')) return;
       e.preventDefault();

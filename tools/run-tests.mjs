@@ -15,7 +15,7 @@ const scripts = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => m
 let appJs = scripts[scripts.length - 1];
 const HOOK = '  if (document.readyState';
 if (!appJs.includes(HOOK)) throw new Error('Could not find the init hook in sprintshift.html');
-appJs = appJs.replace(HOOK, `  globalThis.__app = { state, jumpToBlock, shiftGear, currentTargetRpe, rpeDescription, getRideClockSec, getRideTotalSec, pausedSecondTick, updateCurveCache, getGraphScale, sameLoadGear, rampWattsAt, getActiveErgBlock, rpeNumberColor, toggleSprintMode, resumeErg, toggleErg, workoutSecondTick, getPlanRemainingSec, handleClickButtons, buildBlocksFromText, recordTelemetryTick, finalizeCurrentLap, buildFitBinary, upsertWorkout, workoutFileName, workoutNameFromFile, buildWorkoutBackup, parseWorkoutBackup, mergeWorkoutBackup, stravaActivityTitle, buildRideSummary, nameWithoutRpe, stravaAuthorizeUrl, parseStravaCallback, stravaScopeOk, stravaDuplicateId, validStravaAppDetails, stravaRideUploaded };\n${HOOK}`);
+appJs = appJs.replace(HOOK, `  globalThis.__app = { state, jumpToBlock, shiftGear, currentTargetRpe, rpeDescription, getRideClockSec, getRideTotalSec, pausedSecondTick, updateCurveCache, getGraphScale, sameLoadGear, rampWattsAt, getActiveErgBlock, rpeNumberColor, toggleSprintMode, resumeErg, toggleErg, workoutSecondTick, getPlanRemainingSec, handleClickButtons, buildBlocksFromText, recordTelemetryTick, finalizeCurrentLap, buildFitBinary, upsertWorkout, workoutFileName, workoutNameFromFile, buildWorkoutBackup, parseWorkoutBackup, mergeWorkoutBackup, stravaActivityTitle, buildRideSummary, nameWithoutRpe, parseRideRpe, stravaAuthorizeUrl, parseStravaCallback, stravaScopeOk, stravaDuplicateId, validStravaAppDetails, stravaRideUploaded };\n${HOOK}`);
 
 // --- Sandbox with a tiny DOM stub (every getElementById returns null; the app is null-safe) ---
 let nowMs = 1000;
@@ -543,6 +543,9 @@ check('RPE text: a range inside one feel gives it once', app.rpeDescription('6-7
   check('Summary: ends with Recorded with SprintShift', lines[8], 'Recorded with SprintShift');
   check('Summary: the name drops the RPE shown as target', [lines[2].startsWith('1. easy · 2:00 · RPE 2'), lines[5].startsWith('4. tempo · 0:10')], [true, true]);
   check('Summary: RPE removal keeps other RPEs and tidies up', [app.nameWithoutRpe('Sprint 1/3: All-out RPE 10', '10'), app.nameWithoutRpe('Tempo (RPE 5-6) steady', '5-6'), app.nameWithoutRpe('Build RPE 4 to RPE 6', '6'), app.nameWithoutRpe('RPE 3', '3')], ['Sprint 1/3: All-out', 'Tempo steady', 'Build RPE 4 to', '']);
+  const withRpe = app.buildRideSummary(state.laps, state.records, 'VO2 test', 7).split('\n');
+  check('Summary: the overall RPE is the first line, then the ride line', [withRpe[0], withRpe[1].startsWith('VO2 test · 5:27')], ['Overall RPE 7/10 · ' + app.rpeDescription('7'), true]);
+  check('Ride RPE: only whole numbers 1-10 count', ['7', 10, '0', '11', '', null, 'x', '6.6'].map(app.parseRideRpe), [7, 10, null, null, null, null, null, 7]);
   state.laps.push({ timerSec: 300, avgPower: 130, maxPower: 140, avgCadence: 255, maxCadence: 255, avgHr: 255, maxHr: 255, block: { name: 'Free ride', plannedSec: null, isFree: true } });
   const free = app.buildRideSummary(state.laps, [], '').split('\n');
   check('Summary: free ride unnumbered, no cadence or HR when missing, no header without records', [free[0].startsWith('1. '), free[free.length - 3]], [true, 'Free ride · 5:00 · 130 W']);
