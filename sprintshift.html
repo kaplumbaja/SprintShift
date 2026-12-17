@@ -111,7 +111,8 @@
     .rpe-pick-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 0.5rem; margin-top: 1rem; }
     .rpe-pick-grid button { background: #1e293b; border: 1px solid #334155; border-radius: 0.75rem; padding: 0.7rem 0; font-size: 1.35rem; font-weight: 800; cursor: pointer; font-variant-numeric: tabular-nums; }
     .rpe-pick-grid button:hover, .rpe-pick-grid button:focus-visible { background: #334155; border-color: #64748b; outline: none; }
-    .rpe-pick-skip { display: block; margin: 1rem auto 0; background: none; border: 0; color: #94a3b8; font-size: 0.9rem; text-decoration: underline; cursor: pointer; }
+    .rpe-pick-links { display: flex; justify-content: center; gap: 1.5rem; margin-top: 1rem; }
+    .rpe-pick-skip { display: block; background: none; border: 0; color: #94a3b8; font-size: 0.9rem; text-decoration: underline; cursor: pointer; }
     .rpe-pick-skip:hover { color: #cbd5e1; }
     /* Jump popup: move the target by seconds before OK */
     .jump-nudge { display: flex; gap: 0.5rem; margin-top: 0.4rem; }
@@ -289,7 +290,10 @@
       <!-- Overall ride RPE, shown after End ride (goes to the top of the Strava description) -->
       <div id="rideRpeStep" class="hidden">
         <div id="rideRpeGrid" class="rpe-pick-grid"></div>
-        <button id="btnRideRpeSkip" type="button" class="rpe-pick-skip">Skip</button>
+        <div class="rpe-pick-links">
+          <button id="btnRideRpeBack" type="button" class="rpe-pick-skip">Back</button>
+          <button id="btnRideRpeSkip" type="button" class="rpe-pick-skip">Skip</button>
+        </div>
       </div>
       <div id="confirmActions" class="strava-actions">
         <button id="btnConfirmOk" type="button" class="jump-ok">OK</button>
@@ -3494,6 +3498,7 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
   let pendingJump = null; // the target of an open jump popup, moved by the nudge buttons
   let pendingRpeStep = false; // OK first asks for the overall ride RPE, then confirms
   let rpeStepShown = false;
+  let confirmShown = { title: '', text: '' }; // what Back in the RPE step goes back to
   // jump: a graph-jump target, which shows the nudge buttons
   function askConfirm(title, text, onOk, jump, opts = {}) {
     const dlg = byId('confirmDialog');
@@ -3513,11 +3518,24 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
     setText('btnConfirmCancel', opts.cancel || 'Cancel');
     const nudge = byId('jumpNudge');
     if (nudge) nudge.classList.toggle('hidden', !pendingJump);
-    setText('confirmDialogTitle', title);
-    setText('confirmDialogText', text);
-    const textEl = byId('confirmDialogText');
-    if (textEl) textEl.classList.toggle('hidden', !text);
+    confirmShown = { title, text };
+    showConfirmText();
     if (!dlg.open) dlg.showModal();
+    const ok = byId('btnConfirmOk');
+    if (ok) ok.focus();
+  }
+
+  function showConfirmText() {
+    setText('confirmDialogTitle', confirmShown.title);
+    setText('confirmDialogText', confirmShown.text);
+    const textEl = byId('confirmDialogText');
+    if (textEl) textEl.classList.toggle('hidden', !confirmShown.text);
+  }
+
+  // Back from the RPE step to the End ride question
+  function rideRpeBack() {
+    showRideRpeStep(false);
+    showConfirmText();
     const ok = byId('btnConfirmOk');
     if (ok) ok.focus();
   }
@@ -5592,6 +5610,7 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
       ['btnConfirmOk', () => closeConfirm(true)],
       ['btnConfirmCancel', () => closeConfirm(false)],
       ['btnRideRpeSkip', () => pickRideRpe(null)],
+      ['btnRideRpeBack', rideRpeBack],
       ['btnCopyFlag', copyFlagUrl],
       ['btnRideView', () => setRideView(true)],
       ['btnSetupView', () => setRideView(false)],
