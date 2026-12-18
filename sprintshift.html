@@ -804,6 +804,7 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
     currentLapStartMs: null,
     currentLapRecords: [],
     totalDistanceM: 0,
+    virtualSpeedMps: 0,  // virtual road speed for the .FIT (m/s)
     totalWorkJ: 0
   };
 
@@ -1535,7 +1536,8 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
     }
   }
 
-  // Speed reported by the trainer (m/s). Used for distance in the .FIT instead of a power estimate.
+  // Speed reported by the trainer (m/s). Not used for the .FIT: it follows the bike's real gear
+  // (see virtualSteadySpeedMps).
   function applySpeed(mps) {
     if (!isFinite(mps) || mps < 0) return;
     state.liveSpeedMps = Math.min(25, mps);
@@ -4403,6 +4405,7 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
       state.stops.push({ at: getWorkoutElapsedSec(), dur: 0 });
     }
     state.stops[state.stops.length - 1].dur++;
+    state.virtualSpeedMps = 0; // paused: the bike stands still
     recordTelemetryTick(tickMs);
   }
 
@@ -4623,6 +4626,7 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
     state.currentLapStartMs = null;
     state.currentLapRecords = [];
     state.totalDistanceM = 0;
+    state.virtualSpeedMps = 0;
     state.totalWorkJ = 0;
     state.exportedSinceLastChange = true;
     state.stravaActivityId = null;
@@ -4764,6 +4768,7 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
     state.currentLapStartMs = data.currentLapStartMs || null;
     state.recordingStartTime = data.recordingStartTime || state.records[0].timestampMs;
     state.totalDistanceM = data.totalDistanceM || 0;
+    state.virtualSpeedMps = 0;
     state.totalWorkJ = data.totalWorkJ || 0;
     state.exportedSinceLastChange = !!data.exported;
     state.stravaActivityId = data.stravaActivityId || null;
@@ -5134,9 +5139,46 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
   }
 
   // --- SECOND-BY-SECOND TELEMETRY RECORDER & BINARY .FIT GENERATOR ---
-  function estimateSpeedMps(watts) {
+  // Virtual speed, as on a flat outdoor road: the trainer's own speed follows the bike's real
+  // gear, not the virtual one, so it is far too low. Rider + bike 83 kg, real-road rolling
+  // resistance, and a position that goes from upright when easy to the drops when hard.
+  const VSPEED_MASS_KG = 83;
+  const VSPEED_ROLL_N = 0.006 * VSPEED_MASS_KG * 9.81;
+  const VSPEED_AIR = 0.5 * 1.225;
+  const VSPEED_CDA = [[125, 0.44], [200, 0.36], [300, 0.27], [400, 0.25]]; // [watts, CdA m²]
+  const VSPEED_MAX_MPS = 22;
+  function virtualCda(watts) {
+    if (watts <= VSPEED_CDA[0][0]) return VSPEED_CDA[0][1];
+    for (let i = 1; i < VSPEED_CDA.length; i++) {
+      const [w0, c0] = VSPEED_CDA[i - 1];
+      const [w1, c1] = VSPEED_CDA[i];
+      if (watts <= w1) return c0 + (c1 - c0) * (watts - w0) / (w1 - w0);
+    }
+    return VSPEED_CDA[VSPEED_CDA.length - 1][1];
+  }
+  // Watts needed to hold a speed against air and rolling resistance
+  function virtualResistanceW(mps, cda) {
+    return VSPEED_AIR * cda * mps * mps * mps + VSPEED_ROLL_N * mps;
+  }
+  // Speed you would settle at holding these watts (e.g. 125 W ≈ 25 km/h, 200 W ≈ 32, 300 W ≈ 41)
+  function virtualSteadySpeedMps(watts) {
     if (!watts || watts <= 0) return 0;
-    return Math.min(22, Math.max(1.5, Math.pow(watts / 0.22, 1 / 3)));
+    const cda = virtualCda(watts);
+    let lo = 0;
+    let hi = VSPEED_MAX_MPS;
+    for (let i = 0; i < 40; i++) {
+      const mid = (lo + hi) / 2;
+      if (virtualResistanceW(mid, cda) < watts) lo = mid; else hi = mid;
+    }
+    return lo;
+  }
+  // One second of riding: the bike speeds up and coasts down with its momentum instead of
+  // jumping to the speed of the new watts, so recoveries after a sprint are not near-standstill.
+  function nextVirtualSpeedMps(mps, watts) {
+    const steady = virtualSteadySpeedMps(watts);
+    const energyJ = 0.5 * VSPEED_MASS_KG * mps * mps + watts - virtualResistanceW(mps, virtualCda(watts));
+    const next = Math.sqrt(Math.max(0, 2 * energyJ / VSPEED_MASS_KG));
+    return mps < steady ? Math.min(next, steady) : Math.max(next, steady);
   }
 
   function updateRecBadge() {
@@ -5152,11 +5194,8 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
     const power = Math.max(0, Math.round(state.liveWatts || 0));
     const cadence = state.liveCadence > 0 ? Math.min(254, Math.round(state.liveCadence)) : null;
     const hr = state.liveHr && state.liveHr > 0 ? Math.min(254, Math.round(state.liveHr)) : null;
-    // Prefer the trainer's own speed when it is fresh; fall back to a power-based estimate
-    // (e.g. trainers that don't report speed, or report 0 while you're clearly pedalling).
-    const trainerSpeedFresh = nowMs - state.liveSpeedTs < 3000 || Date.now() - state.liveSpeedTs < 3000;
-    const useTrainerSpeed = trainerSpeedFresh && (state.liveSpeedMps > 0 || power === 0);
-    const speedMps = useTrainerSpeed ? state.liveSpeedMps : estimateSpeedMps(power);
+    state.virtualSpeedMps = nextVirtualSpeedMps(state.virtualSpeedMps || 0, power);
+    const speedMps = state.virtualSpeedMps;
 
     state.totalDistanceM += speedMps;
     state.totalWorkJ += power;

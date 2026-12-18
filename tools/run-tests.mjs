@@ -15,7 +15,7 @@ const scripts = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => m
 let appJs = scripts[scripts.length - 1];
 const HOOK = '  if (document.readyState';
 if (!appJs.includes(HOOK)) throw new Error('Could not find the init hook in sprintshift.html');
-appJs = appJs.replace(HOOK, `  globalThis.__app = { state, guardLowMacroGears, applyCadence, toggleWorkoutTimer, jumpToBlock, shiftGear, currentTargetRpe, rpeDescription, getRideClockSec, getRideTotalSec, pausedSecondTick, updateCurveCache, getGraphScale, sameLoadGear, rampWattsAt, getActiveErgBlock, rpeNumberColor, toggleSprintMode, resumeErg, toggleErg, workoutSecondTick, getPlanRemainingSec, handleClickButtons, buildBlocksFromText, recordTelemetryTick, finalizeCurrentLap, buildFitBinary, upsertWorkout, workoutFileName, workoutNameFromFile, buildWorkoutBackup, parseWorkoutBackup, mergeWorkoutBackup, stravaActivityTitle, rampZoneSlices, guessWorkoutType, surveyFacts, defaultSurveyAnswers, buildSurveyText, sprintFaded, riseFacts, effortLength, logRpeRise, stravaDescription, stravaAuthorizeUrl, parseStravaCallback, stravaScopeOk, stravaDuplicateId, validStravaAppDetails, stravaRideUploaded };\n${HOOK}`);
+appJs = appJs.replace(HOOK, `  globalThis.__app = { state, guardLowMacroGears, applyCadence, toggleWorkoutTimer, jumpToBlock, shiftGear, currentTargetRpe, rpeDescription, getRideClockSec, getRideTotalSec, pausedSecondTick, updateCurveCache, getGraphScale, sameLoadGear, rampWattsAt, getActiveErgBlock, rpeNumberColor, toggleSprintMode, resumeErg, toggleErg, workoutSecondTick, getPlanRemainingSec, handleClickButtons, buildBlocksFromText, recordTelemetryTick, virtualSteadySpeedMps, nextVirtualSpeedMps, finalizeCurrentLap, buildFitBinary, upsertWorkout, workoutFileName, workoutNameFromFile, buildWorkoutBackup, parseWorkoutBackup, mergeWorkoutBackup, stravaActivityTitle, rampZoneSlices, guessWorkoutType, surveyFacts, defaultSurveyAnswers, buildSurveyText, sprintFaded, riseFacts, effortLength, logRpeRise, stravaDescription, stravaAuthorizeUrl, parseStravaCallback, stravaScopeOk, stravaDuplicateId, validStravaAppDetails, stravaRideUploaded };\n${HOOK}`);
 
 // --- Sandbox with a tiny DOM stub (every getElementById returns null; the app is null-safe) ---
 let nowMs = 1000;
@@ -363,6 +363,25 @@ check('FIT: 120 records with power, cadence and HR', [messages.recordMesgs.lengt
 check('FIT: 2 laps with correct average power', messages.lapMesgs.map((l) => l.avgPower), [200, 900]);
 const session = messages.sessionMesgs[0];
 check('FIT: session totals (time, work kJ, max power)', [session.totalTimerTime, session.totalWork, session.maxPower, session.avgCadence], [120, 66000, 900, 103]);
+check('FIT: distance comes from the virtual speed, not the trainer', Math.round(session.totalDistance) > 1000, true);
+
+// --- Virtual speed: flat road, realistic at easy and hard watts, with momentum ---
+{
+  const kmh = (w) => Math.round(app.virtualSteadySpeedMps(w) * 3.6);
+  check('Virtual speed: 125 / 200 / 300 / 400 W in km/h', [kmh(125), kmh(200), kmh(300), kmh(400)], [25, 32, 41, 47]);
+  check('Virtual speed: 0 W stands still', app.virtualSteadySpeedMps(0), 0);
+  let up = true;
+  for (let w = 10; w <= 1500; w += 10) if (app.virtualSteadySpeedMps(w) <= app.virtualSteadySpeedMps(w - 10)) up = false;
+  check('Virtual speed: more watts is always faster', up, true);
+  let v = app.virtualSteadySpeedMps(900);
+  v = app.nextVirtualSpeedMps(v, 100);
+  check('Virtual speed: after a sprint the bike coasts down, it does not drop at once', v * 3.6 > 50, true);
+  for (let s = 0; s < 120; s++) v = app.nextVirtualSpeedMps(v, 100);
+  check('Virtual speed: then settles at the speed of the new watts', Math.abs(v - app.virtualSteadySpeedMps(100)) < 0.01, true);
+  v = 0;
+  for (let s = 0; s < 3; s++) v = app.nextVirtualSpeedMps(v, 200);
+  check('Virtual speed: speeds up from a standstill without overshooting', v > 0 && v < app.virtualSteadySpeedMps(200), true);
+}
 
 // --- Auto sprint gear: every sprint lands on the Sprint gear, whatever was shifted during earlier sprints ---
 {
