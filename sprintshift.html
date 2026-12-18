@@ -922,6 +922,7 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
   }
   function onGearParamsChange() {
     convertGearsTo(gearParams());
+    clampVo2GearInput();
     saveSettings();
     updateGearUI();
   }
@@ -1106,10 +1107,33 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
     return sprintInput ? (parseInt(sprintInput.value, 10) || 35) : 35;
   }
 
-  // The VO2 gear from Setup: where short VO2 efforts (RPE 8-9, up to 2 min) start
+  // The VO2 gear from Setup: where short VO2 efforts (RPE 8-9, up to 2 min) start.
+  // Always at least one gear below the sprint gear.
   function configuredVo2Gear() {
     const vo2Input = byId('vo2GearInput');
-    return vo2Input ? (parseInt(vo2Input.value, 10) || 24) : 24;
+    const vo2 = vo2Input ? (parseInt(vo2Input.value, 10) || 24) : 24;
+    return Math.max(1, Math.min(vo2, configuredSprintGear() - 1));
+  }
+
+  // The VO2 gear's brake load as a share of the sprint gear's (the 24 / 35 defaults on the linear 2% step)
+  const VO2_SHARE_OF_SPRINT = 24 / 35;
+  function vo2GearFromSprint(sprintGear) {
+    const p = gearParams();
+    const load = Math.min(100, loadForGearWith(p, sprintGear)) * VO2_SHARE_OF_SPRINT;
+    let best = 1;
+    for (let g = 1; g < sprintGear; g++) {
+      if (Math.abs(loadForGearWith(p, g) - load) < Math.abs(loadForGearWith(p, best) - load)) best = g;
+    }
+    return best;
+  }
+
+  // A VO2 gear at or above the sprint gear drops to one below it
+  function clampVo2GearInput() {
+    const vo2Input = byId('vo2GearInput');
+    if (!vo2Input) return;
+    const vo2 = parseInt(vo2Input.value, 10);
+    const capped = configuredVo2Gear();
+    if (vo2 && vo2 !== capped) vo2Input.value = String(capped);
   }
 
   // Which macro a block starts: 'sprint', 'vo2' or null (never in ERG)
@@ -4727,6 +4751,7 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
         if (el) data[id] = el.type === 'checkbox' ? (el.checked ? 'on' : 'off') : el.value;
       }
       data.geoStep3 = 'yes';
+      data.vo2Fit = 'yes';
       localStorage.setItem(SETTINGS_KEY, JSON.stringify(data));
     } catch (e) { /* storage unavailable: settings just won't persist */ }
   }
@@ -4753,6 +4778,14 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
       }
       const sprintInput = byId('sprintGearInput');
       if (sprintInput) state.sprintGear = parseInt(sprintInput.value, 10) || state.sprintGear;
+      // The VO2 gear came in as a plain gear 24, never fitted to the saved gears: set it once
+      // from the sprint gear's load, then keep it below the sprint gear
+      const vo2Input = byId('vo2GearInput');
+      if (vo2Input && data.vo2Fit !== 'yes') {
+        vo2Input.value = String(vo2GearFromSprint(configuredSprintGear()));
+        saveSettings();
+      }
+      clampVo2GearInput();
     } catch (e) { /* ignore corrupt settings */ }
   }
 
@@ -6221,6 +6254,11 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
     for (const id of ['controlMode', 'gearModel', 'stepSize', 'geoStep', 'geoBase', 'sprintGearInput', 'vo2GearInput']) {
       const el = byId(id);
       if (el) el.addEventListener(el.tagName === 'SELECT' ? 'change' : 'input', updateGearUI);
+    }
+    // A committed sprint or VO2 gear keeps the VO2 gear below the sprint gear
+    for (const id of ['sprintGearInput', 'vo2GearInput']) {
+      const el = byId(id);
+      if (el) el.addEventListener('change', () => { clampVo2GearInput(); saveSettings(); updateGearUI(); });
     }
     // A committed change of model / step / gear-1 load converts the gears to keep their load
     for (const id of ['gearModel', 'stepSize', 'geoStep', 'geoBase']) {
