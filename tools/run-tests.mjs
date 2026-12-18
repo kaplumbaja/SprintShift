@@ -15,7 +15,7 @@ const scripts = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => m
 let appJs = scripts[scripts.length - 1];
 const HOOK = '  if (document.readyState';
 if (!appJs.includes(HOOK)) throw new Error('Could not find the init hook in sprintshift.html');
-appJs = appJs.replace(HOOK, `  globalThis.__app = { state, applyCadence, toggleWorkoutTimer, jumpToBlock, shiftGear, currentTargetRpe, rpeDescription, getRideClockSec, getRideTotalSec, pausedSecondTick, updateCurveCache, getGraphScale, sameLoadGear, rampWattsAt, getActiveErgBlock, rpeNumberColor, toggleSprintMode, resumeErg, toggleErg, workoutSecondTick, getPlanRemainingSec, handleClickButtons, buildBlocksFromText, recordTelemetryTick, finalizeCurrentLap, buildFitBinary, upsertWorkout, workoutFileName, workoutNameFromFile, buildWorkoutBackup, parseWorkoutBackup, mergeWorkoutBackup, stravaActivityTitle, rampZoneSlices, guessWorkoutType, surveyFacts, defaultSurveyAnswers, buildSurveyText, sprintFaded, riseFacts, effortLength, logRpeRise, stravaDescription, stravaAuthorizeUrl, parseStravaCallback, stravaScopeOk, stravaDuplicateId, validStravaAppDetails, stravaRideUploaded };\n${HOOK}`);
+appJs = appJs.replace(HOOK, `  globalThis.__app = { state, guardLowMacroGears, applyCadence, toggleWorkoutTimer, jumpToBlock, shiftGear, currentTargetRpe, rpeDescription, getRideClockSec, getRideTotalSec, pausedSecondTick, updateCurveCache, getGraphScale, sameLoadGear, rampWattsAt, getActiveErgBlock, rpeNumberColor, toggleSprintMode, resumeErg, toggleErg, workoutSecondTick, getPlanRemainingSec, handleClickButtons, buildBlocksFromText, recordTelemetryTick, finalizeCurrentLap, buildFitBinary, upsertWorkout, workoutFileName, workoutNameFromFile, buildWorkoutBackup, parseWorkoutBackup, mergeWorkoutBackup, stravaActivityTitle, rampZoneSlices, guessWorkoutType, surveyFacts, defaultSurveyAnswers, buildSurveyText, sprintFaded, riseFacts, effortLength, logRpeRise, stravaDescription, stravaAuthorizeUrl, parseStravaCallback, stravaScopeOk, stravaDuplicateId, validStravaAppDetails, stravaRideUploaded };\n${HOOK}`);
 
 // --- Sandbox with a tiny DOM stub (every getElementById returns null; the app is null-safe) ---
 let nowMs = 1000;
@@ -374,7 +374,7 @@ check('FIT: session totals (time, work kJ, max power)', [session.totalTimerTime,
     app.jumpToBlock(i);
     if (b.isSprint) { gears.push(state.gear); app.shiftGear(-20); } // tired: shift down mid-sprint
   });
-  check('Auto sprint: every sprint starts at the sprint gear', gears.length > 0 && gears.every((g) => g === 35), true);
+  check('Auto sprint: every sprint starts at the sprint gear', gears.length > 0 && gears.every((g) => g === 34), true);
   state.parsedBlocks = [];
 }
 
@@ -403,7 +403,7 @@ check('FIT: session totals (time, work kJ, max power)', [session.totalTimerTime,
   app.jumpToBlock(2);
   const g2 = state.gear;
   app.jumpToBlock(3);
-  check('VO2 macro: effort on the VO2 gear, rest back on the recovery gear (shifts in the rest kept)', [g1, r1, g2, state.gear, state.inSprintMode], [[24, true, 'vo2'], 8, 24, 10, false]);
+  check('VO2 macro: effort on the VO2 gear, rest back on the recovery gear (shifts in the rest kept)', [g1, r1, g2, state.gear, state.inSprintMode], [[21, true, 'vo2'], 8, 21, 10, false]);
   state.parsedBlocks = [];
 }
 
@@ -572,6 +572,18 @@ check('RPE text: a range inside one feel gives it once', app.rpeDescription('6-7
   startRide(); tick(120);
   check('Ride end: finish ends the ride at the plan end', [state.workoutFinished, state.records.length, state.parsedBlocks.length], [true, 120, 2]);
   state.workoutRunning = false; state.workoutFinished = false; state.parsedBlocks = [];
+}
+
+// --- Low sprint / VO2 gears from saved settings are reset to the defaults' load ---
+{
+  const ids = { sprintGearInput: { value: '22' }, vo2GearInput: { value: '21' } };
+  sandbox.document.getElementById = (id) => ids[id] || null;
+  app.guardLowMacroGears();
+  check('Gear guard: sprint 22 (44%) resets to 34; VO2 21 (42%) stays', [ids.sprintGearInput.value, ids.vo2GearInput.value], ['34', '21']);
+  Object.assign(ids, { sprintGearInput: { value: '36' }, vo2GearInput: { value: '10' } });
+  app.guardLowMacroGears();
+  check('Gear guard: sprint 36 stays; VO2 10 (20%) resets to 21', [ids.sprintGearInput.value, ids.vo2GearInput.value], ['36', '21']);
+  sandbox.document.getElementById = () => null;
 }
 
 // --- Pedal to start: 3 s of pedalling starts a loaded workout that hasn't started yet ---

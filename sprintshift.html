@@ -570,11 +570,11 @@
         </div>
         <div>
           <label for="sprintGearInput" class="block text-xs font-bold uppercase tracking-wider text-slate-400 mb-1.5">Sprint Gear Target</label>
-          <input type="number" id="sprintGearInput" value="35" min="1" max="150" step="1" class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white font-bold text-sm focus:outline-none focus:border-blue-500" />
+          <input type="number" id="sprintGearInput" value="34" min="1" max="150" step="1" class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white font-bold text-sm focus:outline-none focus:border-blue-500" />
         </div>
         <div>
           <label for="vo2GearInput" class="block text-xs font-bold uppercase tracking-wider text-slate-400 mb-1.5">VO2 Gear Target</label>
-          <input type="number" id="vo2GearInput" value="24" min="1" max="150" step="1" title="Short VO2 efforts (up to 2 min at RPE 8-9, e.g. 40/20s) start on this gear; the rest after them drops back to your recovery gear." class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white font-bold text-sm focus:outline-none focus:border-blue-500" />
+          <input type="number" id="vo2GearInput" value="21" min="1" max="150" step="1" title="Short VO2 efforts (up to 2 min at RPE 8-9, e.g. 40/20s) start on this gear; the rest after them drops back to your recovery gear." class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white font-bold text-sm focus:outline-none focus:border-blue-500" />
         </div>
         <div>
           <label for="doubleJump" class="block text-xs font-bold uppercase tracking-wider text-slate-400 mb-1.5">Double-Click Jump</label>
@@ -732,7 +732,7 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
   const state = {
     gear: 8,
     savedRecoveryGear: 8,
-    sprintGear: 35,
+    sprintGear: 34,
     inSprintMode: false,
     macroKind: 'sprint',            // which macro gear is on while inSprintMode: 'sprint' (all out) or 'vo2'
 
@@ -911,12 +911,12 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
     if (!from || JSON.stringify(from) === JSON.stringify(to)) return;
     const sprintInput = byId('sprintGearInput');
     if (sprintInput) {
-      const g = sameLoadGear(parseInt(sprintInput.value, 10) || 35, from, to);
+      const g = sameLoadGear(parseInt(sprintInput.value, 10) || DEFAULT_SPRINT_GEAR, from, to);
       sprintInput.value = String(g);
       state.sprintGear = g;
     }
     const vo2Input = byId('vo2GearInput');
-    if (vo2Input) vo2Input.value = String(sameLoadGear(parseInt(vo2Input.value, 10) || 24, from, to));
+    if (vo2Input) vo2Input.value = String(sameLoadGear(parseInt(vo2Input.value, 10) || DEFAULT_VO2_GEAR, from, to));
     state.gear = sameLoadGear(state.gear, from, to);
     state.savedRecoveryGear = sameLoadGear(state.savedRecoveryGear || state.gear, from, to);
   }
@@ -1100,23 +1100,45 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
     updateGearUI();
   }
 
+  // Default sprint and VO2 gears (linear 2% step: 68% and 42% brake load). A saved gear whose
+  // load is below its floor is reset to the default's load at every page load.
+  const DEFAULT_SPRINT_GEAR = 34;
+  const DEFAULT_VO2_GEAR = 21;
+  const SPRINT_LOAD_FLOOR = 60;
+  const VO2_LOAD_FLOOR = 35;
+  const DEFAULT_GEAR_PARAMS = { model: 'linear', step: 2, geoStep: 3, geoBase: 10 };
+  function guardLowMacroGears() {
+    const p = gearParams();
+    const fix = (id, def, floor, label) => {
+      const el = byId(id);
+      if (!el) return;
+      const g = parseInt(el.value, 10);
+      if (g && Math.min(100, loadForGearWith(p, g)) >= floor) return;
+      const to = sameLoadGear(def, DEFAULT_GEAR_PARAMS, p);
+      el.value = String(to);
+      log(`${label} gear ${g || '–'} was below ${floor}% brake load: reset to gear ${to}.`);
+    };
+    fix('sprintGearInput', DEFAULT_SPRINT_GEAR, SPRINT_LOAD_FLOOR, 'Sprint');
+    fix('vo2GearInput', DEFAULT_VO2_GEAR, VO2_LOAD_FLOOR, 'VO2');
+  }
+
   // The Sprint gear from Setup. Shifting during a sprint changes that sprint only, so every
   // sprint (automatic or manual) starts from the same gear.
   function configuredSprintGear() {
     const sprintInput = byId('sprintGearInput');
-    return sprintInput ? (parseInt(sprintInput.value, 10) || 35) : 35;
+    return sprintInput ? (parseInt(sprintInput.value, 10) || DEFAULT_SPRINT_GEAR) : DEFAULT_SPRINT_GEAR;
   }
 
   // The VO2 gear from Setup: where short VO2 efforts (RPE 8-9, up to 2 min) start.
   // Always at least one gear below the sprint gear.
   function configuredVo2Gear() {
     const vo2Input = byId('vo2GearInput');
-    const vo2 = vo2Input ? (parseInt(vo2Input.value, 10) || 24) : 24;
+    const vo2 = vo2Input ? (parseInt(vo2Input.value, 10) || DEFAULT_VO2_GEAR) : DEFAULT_VO2_GEAR;
     return Math.max(1, Math.min(vo2, configuredSprintGear() - 1));
   }
 
-  // The VO2 gear's brake load as a share of the sprint gear's (the 24 / 35 defaults on the linear 2% step)
-  const VO2_SHARE_OF_SPRINT = 24 / 35;
+  // The VO2 gear's brake load as a share of the sprint gear's (the 21 / 34 defaults on the linear 2% step)
+  const VO2_SHARE_OF_SPRINT = DEFAULT_VO2_GEAR / DEFAULT_SPRINT_GEAR;
   function vo2GearFromSprint(sprintGear) {
     const p = gearParams();
     const load = Math.min(100, loadForGearWith(p, sprintGear)) * VO2_SHARE_OF_SPRINT;
@@ -4814,6 +4836,7 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
         if (oldWatts > 0) mapPct.value = String(Math.min(200, Math.max(100, Math.round(oldWatts / ftp * 100))));
         saveSettings();
       }
+      guardLowMacroGears();
       const sprintInput = byId('sprintGearInput');
       if (sprintInput) state.sprintGear = parseInt(sprintInput.value, 10) || state.sprintGear;
       // The VO2 gear came in as a plain gear 24, never fitted to the saved gears: set it once
