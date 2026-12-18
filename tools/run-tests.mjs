@@ -15,7 +15,7 @@ const scripts = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => m
 let appJs = scripts[scripts.length - 1];
 const HOOK = '  if (document.readyState';
 if (!appJs.includes(HOOK)) throw new Error('Could not find the init hook in sprintshift.html');
-appJs = appJs.replace(HOOK, `  globalThis.__app = { state, jumpToBlock, shiftGear, currentTargetRpe, rpeDescription, getRideClockSec, getRideTotalSec, pausedSecondTick, updateCurveCache, getGraphScale, sameLoadGear, rampWattsAt, getActiveErgBlock, rpeNumberColor, toggleSprintMode, resumeErg, toggleErg, workoutSecondTick, getPlanRemainingSec, handleClickButtons, buildBlocksFromText, recordTelemetryTick, finalizeCurrentLap, buildFitBinary, upsertWorkout, workoutFileName, workoutNameFromFile, buildWorkoutBackup, parseWorkoutBackup, mergeWorkoutBackup, stravaActivityTitle, buildRideSummary, nameWithoutRpe, parseRideRpe, stravaAuthorizeUrl, parseStravaCallback, stravaScopeOk, stravaDuplicateId, validStravaAppDetails, stravaRideUploaded };\n${HOOK}`);
+appJs = appJs.replace(HOOK, `  globalThis.__app = { state, jumpToBlock, shiftGear, currentTargetRpe, rpeDescription, getRideClockSec, getRideTotalSec, pausedSecondTick, updateCurveCache, getGraphScale, sameLoadGear, rampWattsAt, getActiveErgBlock, rpeNumberColor, toggleSprintMode, resumeErg, toggleErg, workoutSecondTick, getPlanRemainingSec, handleClickButtons, buildBlocksFromText, recordTelemetryTick, finalizeCurrentLap, buildFitBinary, upsertWorkout, workoutFileName, workoutNameFromFile, buildWorkoutBackup, parseWorkoutBackup, mergeWorkoutBackup, stravaActivityTitle, buildRideSummary, rampZoneSlices, nameWithoutRpe, parseRideRpe, stravaAuthorizeUrl, parseStravaCallback, stravaScopeOk, stravaDuplicateId, validStravaAppDetails, stravaRideUploaded };\n${HOOK}`);
 
 // --- Sandbox with a tiny DOM stub (every getElementById returns null; the app is null-safe) ---
 let nowMs = 1000;
@@ -408,6 +408,10 @@ check('FIT: session totals (time, work kJ, max power)', [session.totalTimerTime,
     coach.map((b) => [b.duration, b.isRamp, b.rampStartWatts || null, b.targetWatts, b.rampStepSec || null]),
     [[300, false, null, 150, null], [420, true, 150, 275, 60], [60, true, 275, 345, 15]]);
   check('Ramp steps: the parts follow on in RPE', [app.currentTargetRpe(coach[1], 0), app.currentTargetRpe(coach[1], 420), app.currentTargetRpe(coach[2], 0), app.currentTargetRpe(coach[2], 60)], ['2', '5.5', '5.5', '9']);
+  const zonesOf = (b) => app.rampZoneSlices(b, 300).map((sl) => [sl.style.zone, Math.round(sl.from * b.duration), Math.round(sl.to * b.duration)]);
+  check('Ramp colours: RPE 2 -> 5.5 passes Z1, Z2 and Z3 in turn', zonesOf(coach[1]).map((z) => z[0]), ['Z1 Recovery', 'Z2 Endurance', 'Z3 Tempo']);
+  check('Ramp colours: slices cover the whole ramp', [zonesOf(coach[1])[0][1], zonesOf(coach[1]).at(-1)[2]], [0, 420]);
+  check('Ramp colours: final minute RPE 5.5 -> 9 passes Z3, Z4 and Z5', zonesOf(coach[2]).map((z) => z[0]), ['Z3 Tempo', 'Z4 Threshold', 'Z5 VO2']);
   check('Ramp steps: part labels', [coach[1].description.endsWith('· a step every 1 min'), coach[2].description], [true, 'Final 1:00 of the ramp: a step every 15 s']);
   const [one] = app.buildBlocksFromText('10 min ramp to threshold, step up every 2 minutes', 300);
   check('Ramp steps: one pace sets the gear step for the whole ramp', [one.duration, one.rampStepSec], [600, 120]);

@@ -3313,6 +3313,24 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
     return zoneStyleForRpe(r);
   }
 
+  // A ramp's zones along its length: [{ from, to, style }] as shares of the ramp. An RPE ramp is
+  // coloured by the RPE shown at each second (as the RPE number), an ERG/power ramp by its watts.
+  function rampZoneSlices(b, ftp) {
+    const n = Math.max(1, Math.round(b.duration || 1));
+    const styleAt = (sec) => {
+      const rpe = rampRpeRange(b) ? parseFloat(currentTargetRpe(b, sec)) : NaN;
+      return Number.isFinite(rpe) ? zoneStyleForRpe(rpe) : getPowerZoneStyle(rampWattsAt(b, sec), ftp, false);
+    };
+    const out = [];
+    for (let sec = 0; sec < n; sec++) {
+      const style = styleAt(sec);
+      const last = out[out.length - 1];
+      if (last && last.style === style) last.to = (sec + 1) / n;
+      else out.push({ from: sec / n, to: (sec + 1) / n, style });
+    }
+    return out;
+  }
+
   function zoneStyleForRpe(r) {
     if (r >= 10) return ZONE_STYLES.sprint;
     if (r >= 8) return ZONE_STYLES.z5;
@@ -3394,11 +3412,18 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
       const strokeAttr = isActive ? `stroke="#ffffff" stroke-width="2"` : `stroke="${style.stroke}" stroke-width="0.6"`;
 
       if (b.isRamp) {
-        // Draw progressive trapezoid from the ramp start (default ~55% FTP) up to targetWatts
-        const startY = yForWatts(b.rampStartWatts || ftp * 0.55);
-        const endY = yForWatts(b.targetWatts);
-        const pts = `${x.toFixed(2)},${H} ${x.toFixed(2)},${startY.toFixed(2)} ${(x + w).toFixed(2)},${endY.toFixed(2)} ${(x + w).toFixed(2)},${H}`;
-        barsSvg += `<polygon data-gidx="${idx}" points="${pts}" fill="${style.fill}" fill-opacity="${opacity}" ${strokeAttr} class="graph-block cursor-pointer transition-opacity hover:opacity-100" />`;
+        // A ramp climbs from its start (default ~55% FTP) up to targetWatts, coloured slice by slice
+        // in each zone it passes through, then outlined as one shape
+        const startW = b.rampStartWatts || ftp * 0.55;
+        const yAt = (f) => yForWatts(startW + (b.targetWatts - startW) * f);
+        for (const sl of rampZoneSlices(b, ftp)) {
+          const x0 = x + w * sl.from;
+          const x1 = x + w * sl.to;
+          const pts = `${x0.toFixed(2)},${H} ${x0.toFixed(2)},${yAt(sl.from).toFixed(2)} ${x1.toFixed(2)},${yAt(sl.to).toFixed(2)} ${x1.toFixed(2)},${H}`;
+          barsSvg += `<polygon data-gidx="${idx}" points="${pts}" fill="${sl.style.fill}" fill-opacity="${opacity}" stroke="${sl.style.fill}" stroke-width="0.4" class="graph-block cursor-pointer transition-opacity hover:opacity-100" />`;
+        }
+        const outline = `${x.toFixed(2)},${H} ${x.toFixed(2)},${yAt(0).toFixed(2)} ${(x + w).toFixed(2)},${yAt(1).toFixed(2)} ${(x + w).toFixed(2)},${H}`;
+        barsSvg += `<polygon points="${outline}" fill="none" ${isActive ? strokeAttr : `stroke="${getBlockZoneStyle(b, ftp).stroke}" stroke-width="0.6"`} pointer-events="none" />`;
       } else {
         const y = yForWatts(b.targetWatts);
         const rectH = Math.max(4, H - y);
