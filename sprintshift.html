@@ -2726,9 +2726,13 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
     return out;
   }
 
+  const STARTS_WITH_DUR = new RegExp(`^${DUR}`, 'i');
   function isWrappedContinuation(prev, next) {
     if (/^(?:[-*•·▪◦>–—#]|\d{1,2}[.)]\s)/.test(next) || matchSectionHeader(normalizeLine(next))) return false;
     const unclosed = (prev.match(/\(/g) || []).length > (prev.match(/\)/g) || []).length;
+    // "3 min easy between" / "10 min ERG ramp": a line that starts with its own duration after
+    // "between" is a new interval, not the rest of the sentence
+    if (!unclosed && STARTS_WITH_DUR.test(next) && /\bbetween$/i.test(prev)) return false;
     return unclosed || /(?:\b(?:every|at|of|to|with|and|or|the|rpe|for|in|between|from|by|than|including)|[,@&+/])$/i.test(prev);
   }
 

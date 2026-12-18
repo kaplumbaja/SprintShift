@@ -378,6 +378,14 @@ check('FIT: session totals (time, work kJ, max power)', [session.totalTimerTime,
   state.parsedBlocks = [];
 }
 
+// --- Wrapped lines: a line with its own duration after "between" is a new interval ---
+{
+  const desc = (t) => app.buildBlocksFromText(t, 300).map((b) => `${b.duration} ${b.isRamp ? 'ramp' : ''}`.trim());
+  check('Wrapped: "… 3 min easy between" then "10 min ERG ramp" stays two parts', desc('MAIN SET\n3 x 4 minutes at 90% of maximal aerobic power, 3 min easy between\n10 min ERG ramp 150-300W'), ['240', '180', '240', '180', '240', '600 ramp']);
+  check('Wrapped: "between" followed by words still joins', desc('3 x 4 min hard, 3 min easy between\nthe reps'), ['240', '180', '240', '180', '240']);
+  check('Wrapped: "every" followed by a duration still joins', desc('10 min easy with a 6 s sprint every\n2 minutes'), app.buildBlocksFromText('10 min easy with a 6 s sprint every 2 minutes', 300).map((b) => `${b.duration} ${b.isRamp ? 'ramp' : ''}`.trim()));
+}
+
 // --- Ramp RPE: the target climbs from where the ramp starts to where it ends ---
 {
   const [ramp] = app.buildBlocksFromText('10 min progressive from zone 2 to MAP', 300);
