@@ -108,12 +108,37 @@
     .jump-ok:hover { background: #10b981; }
     .jump-cancel { background: #1e293b; color: #cbd5e1; border: 1px solid #334155; }
     .jump-cancel:hover { background: #334155; }
-    .rpe-pick-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 0.5rem; margin-top: 1rem; }
-    .rpe-pick-grid button { background: #1e293b; border: 1px solid #334155; border-radius: 0.75rem; padding: 0.7rem 0; font-size: 1.35rem; font-weight: 800; cursor: pointer; font-variant-numeric: tabular-nums; }
-    .rpe-pick-grid button:hover, .rpe-pick-grid button:focus-visible { background: #334155; border-color: #64748b; outline: none; }
-    .rpe-pick-links { display: flex; justify-content: center; gap: 1.5rem; margin-top: 1rem; }
-    .rpe-pick-skip { display: block; background: none; border: 0; color: #94a3b8; font-size: 0.9rem; text-decoration: underline; cursor: pointer; }
-    .rpe-pick-skip:hover { color: #cbd5e1; }
+    .rh-rise { margin-top: 0.7rem; font-size: clamp(0.9rem, min(1.3vw, 2.4vh), 1.25rem); font-weight: 700; color: #e2e8f0; background: #1e293b; border: 1px solid #475569; border-radius: 0.75rem; padding: 0.35rem 1.1rem; cursor: pointer; }
+    .rh-rise:hover { background: #334155; }
+    .rh-rise.logged { background: #065f46; border-color: #10b981; color: #ecfdf5; }
+    /* Post-ride survey */
+    #confirmDialog.survey-wide { max-width: 52rem; max-height: 94vh; overflow-y: auto; }
+    .sv-row { display: flex; align-items: center; gap: 0.4rem; flex-wrap: wrap; margin: 0.6rem 0; }
+    .sv-lab { color: #94a3b8; min-width: 8.5rem; font-size: 0.85rem; }
+    .sv-note { color: #64748b; font-size: 0.8rem; }
+    .sv-sec { border-top: 1px solid #1e293b; margin-top: 0.7rem; padding-top: 0.2rem; }
+    .sv-chip { background: #1e293b; border: 1px solid #334155; color: #cbd5e1; border-radius: 0.6rem; padding: 0.3rem 0.65rem; font-size: 0.9rem; font-weight: 600; cursor: pointer; }
+    .sv-chip:hover { background: #334155; }
+    .sv-chip.on { background: #065f46; border-color: #10b981; color: #ecfdf5; }
+    .sv-data { background: none; border: 1px dashed #334155; color: #64748b; border-radius: 0.6rem; padding: 0.3rem 0.75rem; font-size: 0.9rem; font-weight: 600; cursor: pointer; text-decoration: line-through; }
+    .sv-data.on { border-style: solid; border-color: #10b981; color: #ecfdf5; text-decoration: none; }
+    .sv-box { border: 1px dashed #334155; border-radius: 0.6rem; padding: 0.3rem 0.65rem; font-size: 0.9rem; color: #e2e8f0; font-variant-numeric: tabular-nums; }
+    .sv-box.off { color: #64748b; text-decoration: line-through; }
+    .sv-rpe { display: grid; grid-template-columns: repeat(10, minmax(0, 1fr)); gap: 0.25rem; flex: 1; min-width: 16rem; }
+    .sv-rpe button { background: #1e293b; border: 1px solid #334155; border-radius: 0.5rem; padding: 0.35rem 0; font-weight: 800; cursor: pointer; font-variant-numeric: tabular-nums; }
+    .sv-rpe button.on { background: #10b981; border-color: #10b981; color: #022c22 !important; }
+    .sv-val { display: inline-block; width: 4.2rem; min-height: 2.05rem; line-height: 1.4rem; text-align: center; border: 1px solid #334155; border-radius: 0.6rem; padding: 0.3rem 0; font-size: 0.9rem; color: #e2e8f0; background: #020617; font-variant-numeric: tabular-nums; }
+    .sv-div { width: 1px; height: 1.4rem; background: #334155; margin: 0 0.25rem; }
+    .sv-ticks { display: grid; grid-template-columns: 1fr 1fr; gap: 0.2rem 1rem; margin: 0.4rem 0; }
+    .sv-ticks label { display: flex; align-items: center; gap: 0.45rem; cursor: pointer; font-size: 0.9rem; }
+    .sv-ticks input { accent-color: #10b981; width: 1rem; height: 1rem; }
+    .sv-input { flex: 1; min-width: 12rem; background: #020617; color: #e2e8f0; border: 1px solid #334155; border-radius: 0.6rem; padding: 0.35rem 0.6rem; font-size: 0.9rem; }
+    .sv-input::placeholder { color: #475569; }
+    .sv-input:focus, .sv-text:focus { outline: none; border-color: #3b82f6; }
+    .sv-text-head { display: flex; justify-content: space-between; align-items: baseline; gap: 1rem; margin-top: 0.9rem; }
+    .sv-text { display: block; width: 100%; margin-top: 0.35rem; background: #fff; color: #0f172a; border: 1px solid #334155; border-radius: 0.7rem; padding: 0.6rem 0.8rem; font: 500 0.9rem/1.55 ui-sans-serif, system-ui, sans-serif; resize: none; overflow: hidden; }
+    .sv-link { color: #38bdf8; background: none; border: 0; font-size: 0.8rem; text-decoration: underline; cursor: pointer; padding: 0; }
+    .sv-actions { display: flex; justify-content: flex-end; gap: 0.6rem; margin-top: 1rem; }
     /* Jump popup: move the target by seconds before OK */
     .jump-nudge { display: flex; gap: 0.5rem; margin-top: 0.4rem; }
     .jump-nudge button { flex: 1; font-weight: 800; font-size: 1.05rem; border-radius: 0.75rem; padding: 0.6rem 0; cursor: pointer; background: #1e293b; color: #e2e8f0; border: 1px solid #334155; font-variant-numeric: tabular-nums; }
@@ -195,6 +220,7 @@
         <div id="rhRpe" class="rh-num">&mdash;</div>
         <div id="rhRpeDesc" class="rh-sub rh-desc"></div>
         <div id="rhRef" class="rh-sub">&mdash;</div>
+        <button id="btnRpeRise" type="button" class="rh-rise hidden" title="Log the moment the effort feels harder (R)">RPE rise (R)</button>
       </div>
       <div class="rh-col rh-col-3">
         <div class="rh-tile">
@@ -287,12 +313,14 @@
         </div>
         <p class="jump-hint">Arrow keys: &plusmn;1 s, with Shift &plusmn;10 s</p>
       </div>
-      <!-- Overall ride RPE, shown after End ride (goes to the top of the Strava description) -->
-      <div id="rideRpeStep" class="hidden">
-        <div id="rideRpeGrid" class="rpe-pick-grid"></div>
-        <div class="rpe-pick-links">
-          <button id="btnRideRpeBack" type="button" class="rpe-pick-skip">Back</button>
-          <button id="btnRideRpeSkip" type="button" class="rpe-pick-skip">Skip</button>
+      <!-- Post-ride survey, shown after End ride: its text is the Strava description -->
+      <div id="surveyStep" class="hidden">
+        <div id="surveyFields"></div>
+        <div class="sv-text-head"><span class="sv-lab">Strava description, edit freely</span><span id="surveyEditNote"></span></div>
+        <textarea id="surveyText" class="sv-text" rows="3" spellcheck="false" aria-label="Strava description"></textarea>
+        <div class="sv-actions">
+          <button id="btnSurveyBack" type="button" class="jump-cancel">Back</button>
+          <button id="btnSurveySave" type="button" class="jump-ok">Save</button>
         </div>
       </div>
       <div id="confirmActions" class="strava-actions">
@@ -752,7 +780,8 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
     cadenceSeen: false,
     workoutRunning: false,
     endPrompt: false,    // the plan is done and the "Ride complete" popup waits for an answer
-    rideRpe: null,                  // overall RPE given at the end of the ride (Strava summary)
+    surveyText: null,               // the post-ride survey's text: the Strava description (null: none given)
+    rpeRises: [],                   // sample indexes where the rider logged an RPE rise
     // Paused mid-ride: the ticker keeps recording the break (as a stop) so the .FIT holds it too
     pauseRecording: false,
     pauseSec: 0,
@@ -1582,6 +1611,30 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
     if (discEl) discEl.disabled = status === 'disconnected';
   }
 
+  // --- RPE RISE ---
+  // In LIT (and unspecified) rides the rider logs the moment the same effort starts to feel harder
+  function rpeRiseAvailable() {
+    const t = currentWorkoutType();
+    return state.parsedBlocks.length > 0 && (t === 'LIT' || t === null);
+  }
+
+  let rpeRiseFlashTimer = null;
+  function logRpeRise() {
+    if (!state.workoutRunning || !state.records.length || !rpeRiseAvailable()) return;
+    const i = state.records.length - 1;
+    state.rpeRises.push(i);
+    const min = Math.round((i + 1) / 60);
+    const btn = byId('btnRpeRise');
+    if (btn) {
+      btn.textContent = `RPE rise logged · ${min} min`;
+      btn.classList.add('logged');
+      clearTimeout(rpeRiseFlashTimer);
+      rpeRiseFlashTimer = setTimeout(() => { btn.textContent = 'RPE rise (R)'; btn.classList.remove('logged'); }, 3000);
+    }
+    saveSession();
+    log(`RPE rise logged at ${min} min.`);
+  }
+
   // --- RIDE / SETUP VIEW ---
   function isRideView() {
     return document.body.classList.contains('ride-mode');
@@ -1700,6 +1753,8 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
       hero.classList.toggle('rh-sprint', !!(block && block.isSprint && !block.isErg));
       hero.classList.toggle('rh-erg', !!(block && block.isErg));
     }
+    const riseBtn = byId('btnRpeRise');
+    if (riseBtn) riseBtn.classList.toggle('hidden', !rpeRiseAvailable());
     const rpeNow = block ? currentTargetRpe(block, state.blockElapsed) : '';
     setText('rhRpeDesc', block && !block.isErg ? rpeDescription(rpeNow) : '');
     fitIntervalText(block ? block.description : '');
@@ -3667,15 +3722,15 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
   let pendingConfirm = null;
   let pendingCancel = null;
   let pendingJump = null; // the target of an open jump popup, moved by the nudge buttons
-  let pendingRpeStep = false; // OK first asks for the overall ride RPE, then confirms
-  let rpeStepShown = false;
-  let confirmShown = { title: '', text: '' }; // what Back in the RPE step goes back to
+  let pendingSurvey = false; // OK first shows the post-ride survey, then confirms
+  let surveyShown = false;
+  let confirmShown = { title: '', text: '' }; // what Back in the survey goes back to
   // jump: a graph-jump target, which shows the nudge buttons
   function askConfirm(title, text, onOk, jump, opts = {}) {
     const dlg = byId('confirmDialog');
     if (!dlg || typeof dlg.showModal !== 'function') {
       if (window.confirm(`${title}\n\n${text}`)) {
-        if (opts.rpeStep) state.rideRpe = typeof window.prompt === 'function' ? parseRideRpe(window.prompt('How hard was the ride overall? RPE 1-10')) : null;
+        if (opts.survey) state.surveyText = null; // no survey: Strava gets the ride's own numbers
         onOk();
       } else if (opts.onCancel) opts.onCancel();
       return;
@@ -3683,8 +3738,8 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
     pendingConfirm = onOk;
     pendingCancel = opts.onCancel || null;
     pendingJump = jump || null;
-    pendingRpeStep = !!opts.rpeStep;
-    showRideRpeStep(false);
+    pendingSurvey = !!opts.survey;
+    showSurveyStep(false);
     setText('btnConfirmOk', opts.ok || 'OK');
     setText('btnConfirmCancel', opts.cancel || 'Cancel');
     const nudge = byId('jumpNudge');
@@ -3703,56 +3758,201 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
     if (textEl) textEl.classList.toggle('hidden', !confirmShown.text);
   }
 
-  // Back from the RPE step to the End ride question
-  function rideRpeBack() {
-    showRideRpeStep(false);
+  // Back from the survey to the End ride question (the answers are kept)
+  function surveyBack() {
+    showSurveyStep(false);
     showConfirmText();
     const ok = byId('btnConfirmOk');
     if (ok) ok.focus();
   }
 
-  // Pure: a typed ride RPE as a whole number 1-10, else null
-  function parseRideRpe(v) {
-    const n = Math.round(parseFloat(v));
-    return n >= 1 && n <= 10 ? n : null;
+  // --- Post-ride survey screen ---
+  let survey = null; // { a: answers, facts, guessed, edited }
+
+  function loadSurveyTicks() {
+    try { return JSON.parse(localStorage.getItem(SURVEY_TICKS_KEY) || 'null'); } catch (e) { return null; }
   }
 
-  function showRideRpeStep(on) {
-    rpeStepShown = on;
-    const step = byId('rideRpeStep');
+  // LIT, SIT, HIT or null for the loaded workout (cached: it is asked every second in the ride view)
+  let workoutTypeCache = { key: null, blocks: null, type: null };
+  function currentWorkoutType() {
+    const name = (byId('workoutName') || {}).value || '';
+    const key = `${name}|${getFtp()}`;
+    if (workoutTypeCache.key !== key || workoutTypeCache.blocks !== state.parsedBlocks) {
+      workoutTypeCache = { key, blocks: state.parsedBlocks, type: guessWorkoutType(name, state.parsedBlocks, getFtp()) };
+    }
+    return workoutTypeCache.type;
+  }
+
+  // The laps so far, with the one being ridden now
+  function rideLapsSoFar() {
+    const cur = currentLapSoFar(Date.now());
+    return cur ? state.laps.concat([cur]) : state.laps;
+  }
+
+  // The Strava description: the survey's text, or the ride's own numbers when there was no survey
+  function stravaDescription() {
+    if (typeof state.surveyText === 'string') return state.surveyText;
+    const facts = surveyFacts(state.laps, state.records, state.rpeRises);
+    return buildSurveyText(defaultSurveyAnswers(currentWorkoutType(), facts, loadSurveyTicks()), facts);
+  }
+
+  function showSurveyStep(on) {
+    surveyShown = on;
+    const dlg = byId('confirmDialog');
+    if (dlg) dlg.classList.toggle('survey-wide', on);
+    const step = byId('surveyStep');
     if (step) step.classList.toggle('hidden', !on);
     const actions = byId('confirmActions');
     if (actions) actions.style.display = on ? 'none' : ''; // .strava-actions sets display, so .hidden alone loses
     if (!on) return;
-    setText('confirmDialogTitle', 'How hard was the ride overall?');
-    setText('confirmDialogText', '');
+    setText('confirmDialogTitle', 'How did it go?');
     const textEl = byId('confirmDialogText');
     if (textEl) textEl.classList.add('hidden');
-    const grid = byId('rideRpeGrid');
-    if (grid && !grid.children.length) {
-      grid.innerHTML = Array.from({ length: 10 }, (_, i) => `<button type="button" data-ride-rpe="${i + 1}" style="color:${zoneStyleForRpe(i + 1).stroke}">${i + 1}</button>`).join('');
+    if (!survey) {
+      const facts = surveyFacts(rideLapsSoFar(), state.records, state.rpeRises);
+      const guessed = currentWorkoutType();
+      survey = { facts, guessed, edited: false, a: defaultSurveyAnswers(guessed, facts, loadSurveyTicks()) };
     }
-    const first = grid && grid.querySelector('button');
-    if (first) first.focus();
+    setText('btnSurveySave', willAutoUploadToStrava() ? 'Save and upload' : 'Save');
+    renderSurvey();
+    if (dlg) dlg.scrollTop = 0;
+    const save = byId('btnSurveySave');
+    if (save) save.focus();
   }
 
-  // The rider's overall RPE (or null for Skip) finishes the ride
-  function pickRideRpe(rpe) {
-    state.rideRpe = parseRideRpe(rpe);
-    pendingRpeStep = false;
+  function surveyChip(on, attrs, label, cls = 'sv-chip') {
+    return `<button type="button" class="${cls}${on ? ' on' : ''}" ${attrs}>${label}</button>`;
+  }
+
+  function renderSurvey() {
+    const box = byId('surveyFields');
+    if (!box || !survey) return;
+    const { a, facts } = survey;
+    const type = a.type;
+    const items = surveyItems(type, facts);
+    const asked = (k) => items.includes(k) && (type || a.ticks[k]);
+    const h = [];
+    const typeNote = type === survey.guessed ? (type ? 'guessed from the workout' : "couldn't tell from the workout") : '';
+    h.push(`<div class="sv-row"><span class="sv-lab">Workout type</span>${['LIT', 'SIT', 'HIT', null].map((t) => surveyChip(type === t, `data-sv="type" data-v="${t || ''}"`, t || 'Other')).join('')}<span class="sv-note">${typeNote}</span></div>`);
+    if (!type) {
+      const names = { felt: 'Felt: RPE', talk: 'Talk test', fuel: 'Fuel', rise: 'RPE rise', faded: 'Sprints that faded early', effort: 'Average power of efforts', power: 'Power', hr: 'Heart rate', cad: 'Cadence', next: 'Next time' };
+      h.push(`<div class="sv-sec"><div class="sv-note" style="margin-top:0.5rem">What do you want to log?</div><div class="sv-ticks">${items.map((k) => `<label><input type="checkbox" data-sv="tick" data-v="${k}"${a.ticks[k] ? ' checked' : ''}>${names[k]}</label>`).join('')}</div></div>`);
+    }
+    h.push('<div class="sv-sec">');
+    if (asked('felt')) {
+      const n = surveySetCount(type, facts);
+      for (let i = 0; i < n; i++) {
+        const grid = Array.from({ length: 10 }, (_, k) => `<button type="button" data-sv="rpe" data-i="${i}" data-v="${k + 1}" class="${a.rpe[i] === k + 1 ? 'on' : ''}" style="color:${zoneStyleForRpe(k + 1).stroke}">${k + 1}</button>`).join('');
+        h.push(`<div class="sv-row"><span class="sv-lab">${n > 1 ? `Felt: set ${i + 1}` : 'Felt: RPE'}</span><div class="sv-rpe">${grid}</div></div>`);
+      }
+    }
+    if (asked('talk')) h.push(`<div class="sv-row"><span class="sv-lab">Talk test</span>${['yes', 'no'].map((v) => surveyChip(a.talk === v, `data-sv="talk" data-v="${v}"`, v === 'yes' ? 'Yes' : 'No')).join('')}</div>`);
+    if (asked('fuel')) {
+      h.push(`<div class="sv-row"><span class="sv-lab">Fuel, g carbohydrate</span>${surveyChip(false, 'data-sv="fuelstep" data-v="-10"', '&minus;10')}<span class="sv-val">${a.fuel ? `${a.fuel} g` : ''}</span>${surveyChip(false, 'data-sv="fuelstep" data-v="10"', '+10')}<span class="sv-div"></span>${FUEL_PRESETS.map((g) => surveyChip(a.fuel === g, `data-sv="fuel" data-v="${g}"`, g)).join('')}</div>`);
+    }
+    if (asked('rise')) {
+      facts.rises.forEach((r, i) => {
+        const vals = [`${r.min} min`, r.watts !== null ? `${r.watts} W` : '', r.bpm ? `${r.bpm} bpm` : ''].filter(Boolean).join(' · ') + (r.eased !== null ? ` &rarr; ${r.eased} W` : '');
+        const off = a.removed[i];
+        h.push(`<div class="sv-row"><span class="sv-lab">RPE rise ${i + 1}</span><span class="sv-box${off ? ' off' : ''}">${vals}</span>${off ? '' : `<span class="sv-note">settled</span>${['yes', 'no'].map((v) => surveyChip(a.settled[i] === v, `data-sv="settled" data-i="${i}" data-v="${v}"`, v === 'yes' ? 'Yes' : 'No')).join('')}`}${surveyChip(false, `data-sv="remove" data-i="${i}" title="${off ? 'Keep this RPE rise' : 'Leave this RPE rise out'}"`, off ? 'Undo' : '&times;')}</div>`);
+      });
+    }
+    if (asked('faded')) {
+      facts.sprintSets.forEach((set, s) => {
+        const label = facts.sprintSets.length > 1 ? `Faded early, set ${s + 1}` : 'Faded early';
+        h.push(`<div class="sv-row"><span class="sv-lab">${label}</span>${set.sprints.map((sp) => surveyChip(!!a.faded[`${s + 1}-${sp.n}`], `data-sv="faded" data-v="${s + 1}-${sp.n}"`, `#${sp.n}`)).join('')}</div>`);
+      });
+    }
+    if (type === 'SIT' || type === 'HIT') {
+      const keys = type === 'SIT' ? ['power', 'hr', 'cad'] : ['effort', 'hr', 'cad'];
+      const names = { power: 'Power', effort: facts.effortLabel ? `Avg power, ${facts.effortLabel} efforts` : 'Avg power of efforts', hr: 'Heart rate', cad: 'Cadence' };
+      h.push(`<div class="sv-row"><span class="sv-lab">From the ride</span>${keys.map((k) => surveyChip(a.data[k], `data-sv="data" data-v="${k}"`, names[k], 'sv-data')).join('')}</div>`);
+    }
+    if (asked('next')) h.push(`<div class="sv-row"><span class="sv-lab">Next time</span><input id="surveyNext" class="sv-input" type="text" maxlength="200" value="${escapeHtml(a.next)}" placeholder="Start fuelling earlier"></div>`);
+    h.push('</div>');
+    box.innerHTML = h.join('');
+    updateSurveyText();
+  }
+
+  // Grows the text box to fit the whole description (no scrolling inside it)
+  function fitSurveyText() {
+    const el = byId('surveyText');
+    if (!el) return;
+    el.style.height = 'auto';
+    el.style.height = `${el.scrollHeight + 2}px`;
+  }
+
+  function updateSurveyText() {
+    const el = byId('surveyText');
+    if (el && survey && !survey.edited) el.value = buildSurveyText(survey.a, survey.facts);
+    const note = byId('surveyEditNote');
+    if (note) note.innerHTML = survey && survey.edited ? '<span class="sv-note">edited by hand</span> <button type="button" class="sv-link" data-sv="rebuild">Rebuild from answers</button>' : '';
+    fitSurveyText();
+  }
+
+  function onSurveyClick(e) {
+    const el = e.target && e.target.closest ? e.target.closest('[data-sv]') : null;
+    if (!el || !survey) return;
+    const a = survey.a;
+    const v = el.getAttribute('data-v');
+    const i = parseInt(el.getAttribute('data-i'), 10);
+    const toggle = (cur, val) => (cur === val ? null : val);
+    switch (el.getAttribute('data-sv')) {
+      case 'type': a.type = v || null; break;
+      case 'tick': a.ticks[v] = el.checked; break;
+      case 'rpe': a.rpe[i] = toggle(a.rpe[i], Number(v)); break;
+      case 'talk': a.talk = toggle(a.talk, v); break;
+      case 'fuel': a.fuel = toggle(a.fuel, Number(v)); break;
+      case 'fuelstep': {
+        const n = (a.fuel || (Number(v) > 0 ? FUEL_PRESETS[0] - 10 : 0)) + Number(v);
+        a.fuel = n > 0 ? n : null;
+        break;
+      }
+      case 'settled': a.settled[i] = toggle(a.settled[i], v); break;
+      case 'remove': a.removed[i] = !a.removed[i]; break;
+      case 'faded': a.faded[v] = !a.faded[v]; break;
+      case 'data': a.data[v] = !a.data[v]; break;
+      case 'rebuild': survey.edited = false; break;
+      default: return;
+    }
+    renderSurvey();
+  }
+
+  function onSurveyInput(e) {
+    if (!survey) return;
+    if (e.target.id === 'surveyNext') {
+      survey.a.next = e.target.value;
+      updateSurveyText();
+    } else if (e.target.id === 'surveyText') {
+      if (!survey.edited) { survey.edited = true; updateSurveyText(); } else fitSurveyText();
+    }
+  }
+
+  // Save: the text as it stands goes to Strava, then the ride ends
+  function saveSurvey() {
+    if (!survey) return;
+    const el = byId('surveyText');
+    state.surveyText = (el ? el.value : buildSurveyText(survey.a, survey.facts)).replace(/\s+$/, '');
+    if (!survey.a.type) {
+      try { localStorage.setItem(SURVEY_TICKS_KEY, JSON.stringify(survey.a.ticks)); } catch (e) { /* ignore */ }
+    }
+    survey = null;
+    pendingSurvey = false;
     closeConfirm(true);
   }
 
   function closeConfirm(confirmed) {
-    if (confirmed && pendingRpeStep && !rpeStepShown) { showRideRpeStep(true); return; } // End ride: ask the RPE first
+    if (confirmed && pendingSurvey && !surveyShown) { showSurveyStep(true); return; } // End ride: the survey first
     const dlg = byId('confirmDialog');
     const onOk = pendingConfirm;
     const onCancel = pendingCancel;
     pendingConfirm = null;
     pendingCancel = null;
     pendingJump = null;
-    pendingRpeStep = false;
-    showRideRpeStep(false);
+    if (!confirmed) survey = null; // keep riding: a later End ride starts a fresh survey
+    pendingSurvey = false;
+    showSurveyStep(false);
     const nudge = byId('jumpNudge');
     if (nudge) nudge.classList.add('hidden');
     if (dlg && dlg.open) dlg.close();
@@ -4236,7 +4436,7 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
   function askRideEnd() {
     askConfirm('Ride complete', '',
       () => { if (state.endPrompt) finishWorkout(Date.now()); },
-      null, { ok: 'End ride', cancel: 'Continue free ride', onCancel: keepRiding, rpeStep: true });
+      null, { ok: 'End ride', cancel: 'Continue free ride', onCancel: keepRiding, survey: true });
   }
 
   function keepRiding() {
@@ -4317,7 +4517,7 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
       if (!state.records.length || state.workoutFinished) return;
       finishWorkout(Date.now());
       log('Workout ended early.');
-    }, null, { rpeStep: true });
+    }, null, { survey: true });
   }
 
   function resetWorkoutTimer() {
@@ -4335,7 +4535,8 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
     stopTicker();
     updateWakeLock();
     state.recordingStartTime = null;
-    state.rideRpe = null;
+    state.surveyText = null;
+    state.rpeRises = [];
     state.records = [];
     state.stops = [];
     state.stoppedNow = false;
@@ -4404,7 +4605,8 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
         blockElapsed: state.blockElapsed,
         blockTimeLeft: state.blockTimeLeft,
         freeRideSec: (state.parsedBlocks.find((b) => b.isFree) || {}).duration || 0,
-        rideRpe: state.rideRpe,
+        surveyText: state.surveyText,
+        rpeRises: state.rpeRises,
         stops: state.stops,
         coachText: inputEl ? inputEl.value : '',
         workoutName: cleanWorkoutName((byId('workoutName') || {}).value),
@@ -4472,7 +4674,8 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
     if (ftpEl && data.ftp) ftpEl.value = String(data.ftp);
     saveSettings();
     parseCoachWorkout({ skipConfirm: true });
-    state.rideRpe = parseRideRpe(data.rideRpe);
+    state.surveyText = typeof data.surveyText === 'string' ? data.surveyText : null;
+    state.rpeRises = Array.isArray(data.rpeRises) ? data.rpeRises.filter((i) => Number.isInteger(i) && i >= 0 && i < data.records.length) : [];
     if (data.freeRideSec && state.parsedBlocks.length) state.parsedBlocks.push(makeFreeRideBlock(data.freeRideSec));
 
     state.records = data.records;
@@ -4881,58 +5084,66 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
     updateRecBadge();
   }
 
-  // What the ride summary needs to know about the interval a lap was ridden in
+  // What the post-ride survey needs to know about the interval a lap was ridden in
   function lapBlockInfo(b) {
     if (!b) return null;
+    const set = /^Set (\d+)\/\d+/.exec(b.description || '');
     return {
       name: b.description, plannedSec: b.isFree ? null : b.duration, targetRpe: b.targetRpe || null,
       targetWatts: b.targetWatts, isErg: !!b.isErg, isRamp: !!b.isRamp, rampStartWatts: b.rampStartWatts || null,
-      isSprint: !!b.isSprint, isFree: !!b.isFree
+      isSprint: !!b.isSprint, isFree: !!b.isFree, isVo2: !!b.isVo2, isMainRep: !!b.isMainRep,
+      isRest: !!b.restFor || /^(?:spin easy|recovery|set recovery)\b/i.test(b.description || ''),
+      section: b.section || '', setNo: set ? Number(set[1]) : null
     };
   }
 
-  function finalizeCurrentLap(endMs) {
-    if (!state.currentLapRecords.length) return;
-    const recs = state.currentLapRecords;
-    const startMs = state.currentLapStartMs || recs[0].timestampMs;
-    const elapsedSec = Math.max(1, Math.round((endMs - startMs) / 1000));
-
+  // Pure: one lap from its per-second samples. firstRec is where they start in state.records.
+  function lapFromRecords(recs, startMs, endMs, block, firstRec) {
     let sumPower = 0, maxPower = 0;
     let sumHr = 0, hrCount = 0, maxHr = 0;
     let sumCad = 0, cadCount = 0, maxCad = 0;
-    const startDist = recs[0].distanceM - recs[0].speedMps;
-    const endDist = recs[recs.length - 1].distanceM;
-
     for (const r of recs) {
       sumPower += r.power;
       if (r.power > maxPower) maxPower = r.power;
-      if (r.hr !== null) {
+      if (r.hr !== null && r.hr !== undefined) {
         sumHr += r.hr;
         hrCount++;
         if (r.hr > maxHr) maxHr = r.hr;
       }
-      if (r.cadence !== null) {
+      if (r.cadence !== null && r.cadence !== undefined) {
         sumCad += r.cadence;
         cadCount++;
         if (r.cadence > maxCad) maxCad = r.cadence;
       }
     }
-
-    state.laps.push({
+    return {
       startTimeMs: startMs,
       timestampMs: endMs,
-      elapsedSec,
+      elapsedSec: Math.max(1, Math.round((endMs - startMs) / 1000)),
       timerSec: recs.length, // seconds actually ridden (excludes pauses)
-      distanceM: Math.max(0, endDist - startDist),
+      distanceM: Math.max(0, recs[recs.length - 1].distanceM - (recs[0].distanceM - recs[0].speedMps)),
       avgPower: Math.round(sumPower / recs.length),
       maxPower,
       avgHr: hrCount ? Math.round(sumHr / hrCount) : 255,
       maxHr: hrCount ? maxHr : 255,
       avgCadence: cadCount ? Math.round(sumCad / cadCount) : 255,
       maxCadence: cadCount ? maxCad : 255,
-      block: lapBlockInfo(state.parsedBlocks[state.currentBlockIndex])
-    });
+      firstRec,
+      block
+    };
+  }
 
+  // The lap being ridden now, as it would be if it ended at endMs (null when it has no samples)
+  function currentLapSoFar(endMs) {
+    const recs = state.currentLapRecords;
+    if (!recs.length) return null;
+    return lapFromRecords(recs, state.currentLapStartMs || recs[0].timestampMs, endMs, lapBlockInfo(state.parsedBlocks[state.currentBlockIndex]), state.records.length - recs.length);
+  }
+
+  function finalizeCurrentLap(endMs) {
+    const lap = currentLapSoFar(endMs);
+    if (!lap) return;
+    state.laps.push(lap);
     state.currentLapRecords = [];
     state.currentLapStartMs = endMs;
   }
@@ -5217,7 +5428,6 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
   const STRAVA_DEAUTHORIZE_URL = 'https://www.strava.com/oauth/deauthorize';
   const STRAVA_API = 'https://www.strava.com/api/v3';
   const STRAVA_SCOPE = 'activity:write';
-  const STRAVA_DESCRIPTION = 'Recorded with SprintShift';
   const STRAVA_AUTO_MIN_SEC = 120;  // shorter rides are not uploaded by themselves (the button still works)
   const STRAVA_POLL_DELAYS_MS = [2000, 3000, 3000, 5000, 5000, 8000, 10000, 15000];
 
@@ -5237,50 +5447,241 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
     return h ? `${h}:${String(m).padStart(2, '0')}:${s}` : `${m}:${s}`;
   }
 
-  // Pure: an interval name without the RPE the summary already shows as its target ("easy RPE 2" -> "easy")
-  function nameWithoutRpe(name, rpe) {
-    if (!name || !rpe) return name || '';
-    const want = String(rpe).replace(/\s/g, '').replace(/–/g, '-');
-    return name.replace(/\s*[(@]?\s*RPE\s*(\d+(?:\s*[-–]\s*\d+)?)\s*\)?/gi, (m, v) => (v.replace(/\s/g, '').replace(/–/g, '-') === want ? ' ' : m))
-      .replace(/\s+/g, ' ').replace(/[\s:·,\-–]+$/, '').trim();
+  // --- POST-RIDE SURVEY ---
+  // After End ride the rider answers a few questions for the workout type (LIT, SIT, HIT or
+  // unspecified); the answers and the ride's own numbers make the Strava description.
+  const SURVEY_TYPES = ['LIT', 'SIT', 'HIT'];
+  const SURVEY_TITLE_WORDS = [
+    ['SIT', /\bSIT\b|\bsprints?\b/i],
+    ['HIT', /\bH?IIT\b|\bHIT\b|\bVO2|\bthreshold\b/i],
+    ['LIT', /\bLIT\b|\bendurance\b|\bZ(?:one)?\s*2\b|\bbase\b|low[\s-]intensity/i]
+  ];
+  const FUEL_PRESETS = [60, 70, 80, 90, 100, 110, 120];
+  const SURVEY_TICK_KEYS = ['felt', 'talk', 'fuel', 'rise', 'faded', 'effort', 'power', 'hr', 'cad', 'next'];
+  const SURVEY_TICKS_KEY = 'sprintshift.surveyTicks';
+
+  // Pure: LIT, SIT, HIT or null, from the title first (the word that comes first wins),
+  // then from what the main set holds
+  function guessWorkoutType(name, blocks, ftp) {
+    const title = String(name || '');
+    let best = null;
+    for (const [type, re] of SURVEY_TITLE_WORDS) {
+      const m = re.exec(title);
+      if (m && (!best || m.index < best.at)) best = { type, at: m.index };
+    }
+    if (best) return best.type;
+    const planned = (blocks || []).filter((b) => !b.isFree);
+    const main = planned.filter((b) => b.section !== 'WARM-UP' && b.section !== 'COOL-DOWN');
+    const pool = main.length ? main : planned;
+    if (!pool.length) return null;
+    if (pool.some((b) => b.isSprint)) return 'SIT';
+    const hard = (b) => {
+      const r = blockRpeValue(b);
+      return b.isVo2 || (r !== null ? r >= 7 : b.targetWatts >= (ftp || 250) * 0.9);
+    };
+    if (pool.some(hard)) return 'HIT';
+    const easy = (b) => {
+      const r = blockRpeValue(b);
+      return r !== null ? r <= 4.5 : b.targetWatts <= (ftp || 250) * 0.8;
+    };
+    return pool.every(easy) ? 'LIT' : null;
   }
 
-  // Pure: the ride summary for the Strava description, one line per interval in ride order,
-  // so a coach can judge the workout at a glance
-  function buildRideSummary(laps, records, workoutName, rideRpe) {
-    const parts = (watts, cad, hr) => [`${watts} W`, cad !== 255 && cad != null ? `${cad} rpm` : '', hr !== 255 && hr != null ? `${hr} bpm` : ''];
-    const join = (arr) => arr.filter(Boolean).join(' · ');
-    const lines = [];
-    if (rideRpe) lines.push(`Overall RPE ${rideRpe}/10 · ${rpeDescription(String(rideRpe))}`);
-    if (records.length) {
-      let p = 0, c = 0, cn = 0, h = 0, hn = 0;
-      for (const r of records) {
-        p += r.power;
-        if (r.cadence !== null && r.cadence !== undefined) { c += r.cadence; cn++; }
-        if (r.hr !== null && r.hr !== undefined) { h += r.hr; hn++; }
-      }
-      const [w, cad, hr] = parts(Math.round(p / records.length), cn ? Math.round(c / cn) : null, hn ? Math.round(h / hn) : null);
-      lines.push(join([cleanWorkoutName(workoutName) || 'Ride', summaryTime(records.length), `${w} avg`, cad, hr]), '');
+  // Pure: is this lap one of the workout's hard efforts? kind 'sprint' or 'effort'
+  function isEffortLap(lap, kind) {
+    const b = lap && lap.block;
+    if (!b || b.isFree || b.isRest || lap.timerSec < 3) return false;
+    if (kind === 'sprint') return b.isSprint;
+    if (b.isSprint) return false;
+    const r = blockRpeValue(b);
+    return b.isVo2 || b.isMainRep || (r !== null && r >= 7);
+  }
+
+  // Pure: efforts grouped into sets, by "Set 2/3" in their names, else by workout section
+  function groupIntoSets(laps) {
+    const keys = [];
+    const sets = [];
+    for (const lap of laps) {
+      const key = lap.block.setNo ? `n${lap.block.setNo}` : `s${lap.block.section}`;
+      let i = keys.indexOf(key);
+      if (i < 0) { i = keys.length; keys.push(key); sets.push([]); }
+      sets[i].push(lap);
     }
-    let n = 0;
-    laps.forEach((lap, i) => {
-      if (lap.timerSec < 3) return; // passed through while jumping around
-      const b = lap.block;
-      const short = (t) => t.length > 60 ? `${t.slice(0, 57).trim()}…` : t;
-      const name = b ? short(nameWithoutRpe(b.name, b.isErg ? null : b.targetRpe) || 'Interval') : `Lap ${i + 1}`;
-      const time = b && b.plannedSec && lap.timerSec < b.plannedSec - 2
-        ? `${summaryTime(lap.timerSec)} of ${summaryTime(b.plannedSec)}` : summaryTime(lap.timerSec);
-      const target = !b || b.isFree ? '' : b.isErg
-        ? (b.isRamp && b.rampStartWatts ? `ERG ${b.rampStartWatts}→${b.targetWatts} W` : `ERG ${b.targetWatts} W`)
-        : b.targetRpe ? `RPE ${b.targetRpe}` : `~${b.targetWatts} W`;
-      const [w, cad, hr] = parts(lap.avgPower, lap.avgCadence, lap.avgHr);
-      const effort = b && b.isSprint
-        ? [`${w} avg`, `${lap.maxPower} W peak`, cad ? `${cad}${lap.maxCadence !== 255 ? ` (max ${lap.maxCadence})` : ''}` : '', hr]
-        : [w, cad, hr];
-      lines.push(join([b && b.isFree ? name : `${++n}. ${name}`, time, target, ...effort]));
-    });
-    if (lines.length) lines.push('');
-    lines.push(STRAVA_DESCRIPTION);
+    return sets;
+  }
+
+  // Pure: averages and peaks over laps, weighted by the seconds ridden (null when nothing was recorded)
+  function lapStats(laps) {
+    const acc = (avgKey, maxKey) => {
+      let sum = 0, sec = 0, max = 0;
+      for (const l of laps) {
+        if (l[avgKey] === 255 || l[avgKey] === null || l[avgKey] === undefined) continue;
+        sum += l[avgKey] * l.timerSec;
+        sec += l.timerSec;
+        if (l[maxKey] !== 255 && l[maxKey] > max) max = l[maxKey];
+      }
+      return sec ? { avg: Math.round(sum / sec), max } : null;
+    };
+    return { power: acc('avgPower', 'maxPower'), hr: acc('avgHr', 'maxHr'), cad: acc('avgCadence', 'maxCadence') };
+  }
+
+  // Pure: averages and peaks over raw samples
+  function recordStats(records) {
+    const acc = (key) => {
+      let sum = 0, n = 0, max = 0;
+      for (const r of records) {
+        const v = r[key];
+        if (v === null || v === undefined) continue;
+        sum += v; n++;
+        if (v > max) max = v;
+      }
+      return n ? { avg: Math.round(sum / n), max } : null;
+    };
+    return { power: acc('power'), hr: acc('hr'), cad: acc('cadence') };
+  }
+
+  // Pure: did a sprint fade? Its middle or last third averaged under 75% of its first third
+  // (going out too hard and dying early, or holding on and fading at the end)
+  function sprintFaded(powers) {
+    if (!powers || powers.length < 6) return false;
+    const third = Math.floor(powers.length / 3);
+    const avg = (a) => a.reduce((x, v) => x + v, 0) / a.length;
+    const first = avg(powers.slice(0, third));
+    if (!(first > 0)) return false;
+    return avg(powers.slice(third, 2 * third)) < first * 0.75 || avg(powers.slice(2 * third)) < first * 0.75;
+  }
+
+  // Pure: what an RPE rise logged at sample i looks like in the data. W: the 30 s before;
+  // bpm: at the press; eased to: 1 to 5 min after; settled: heart rate stopped climbing then
+  function riseFacts(records, i) {
+    if (!(i >= 0 && i < records.length)) return null;
+    const avg = (a) => (a.length ? Math.round(a.reduce((x, v) => x + v, 0) / a.length) : null);
+    const before = records.slice(Math.max(0, i - 29), i + 1).map((r) => r.power);
+    let bpm = null;
+    for (let k = i; k >= Math.max(0, i - 10) && bpm === null; k--) if (records[k].hr) bpm = records[k].hr;
+    const after = records.slice(i + 60, i + 300);
+    const hrAfter = after.map((r) => r.hr).filter((v) => v);
+    let settled = null;
+    if (hrAfter.length >= 120) settled = avg(hrAfter.slice(-60)) - avg(hrAfter.slice(0, 60)) <= 3 ? 'yes' : 'no';
+    return {
+      min: Math.round((i + 1) / 60),
+      watts: avg(before),
+      bpm,
+      eased: after.length >= 30 ? avg(after.map((r) => r.power)) : null,
+      settled
+    };
+  }
+
+  // Pure: an effort length as written ("40 s", "4 min", "1:30 min")
+  function effortLength(sec) {
+    if (!(sec > 0)) return '';
+    if (sec % 60 === 0) return `${sec / 60} min`;
+    if (sec < 120) return `${sec} s`;
+    return `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')} min`;
+  }
+
+  // Pure: everything the survey can show from the ride itself
+  function surveyFacts(laps, records, riseIdx) {
+    const fadeOf = (lap) => (lap.firstRec >= 0 ? sprintFaded(records.slice(lap.firstRec, lap.firstRec + lap.timerSec).map((r) => r.power)) : false);
+    const sprintSets = groupIntoSets(laps.filter((l) => isEffortLap(l, 'sprint'))).map((set) => ({
+      stats: lapStats(set),
+      sprints: set.map((l, k) => ({ n: k + 1, faded: fadeOf(l) }))
+    }));
+    const effortLaps = laps.filter((l) => isEffortLap(l, 'effort'));
+    const lengths = [...new Set(effortLaps.map((l) => l.block.plannedSec).filter(Boolean))];
+    return {
+      sprintSets,
+      effortSets: groupIntoSets(effortLaps).map((set) => ({ stats: lapStats(set) })),
+      effortLabel: lengths.length === 1 ? effortLength(lengths[0]) : '',
+      ride: recordStats(records),
+      rises: (riseIdx || []).map((i) => riseFacts(records, i)).filter(Boolean)
+    };
+  }
+
+  // Pure: which survey elements a workout type offers
+  function surveyItems(type, facts) {
+    if (type === 'LIT') return ['felt', 'talk', 'fuel', 'rise', 'next'];
+    if (type === 'SIT') return ['felt', 'fuel', 'faded', 'power', 'hr', 'cad', 'next'];
+    if (type === 'HIT') return ['felt', 'fuel', 'effort', 'hr', 'cad', 'next'];
+    return SURVEY_TICK_KEYS.filter((k) => (k !== 'faded' || facts.sprintSets.length) && (k !== 'effort' || facts.effortSets.length));
+  }
+
+  // Pure: the sets the RPE question is asked for (at least one)
+  function surveySetCount(type, facts) {
+    const sets = type === 'SIT' ? facts.sprintSets : type === 'HIT' ? facts.effortSets
+      : type ? [] : (facts.sprintSets.length ? facts.sprintSets : facts.effortSets);
+    return Math.max(1, sets.length);
+  }
+
+  // Pure: a fresh set of answers, with what the data says already filled in
+  function defaultSurveyAnswers(type, facts, ticks) {
+    const faded = {};
+    facts.sprintSets.forEach((set, s) => set.sprints.forEach((sp) => { if (sp.faded) faded[`${s + 1}-${sp.n}`] = true; }));
+    const t = {};
+    SURVEY_TICK_KEYS.forEach((k) => { t[k] = ticks ? !!ticks[k] : k === 'felt' || k === 'next'; });
+    return {
+      type: SURVEY_TYPES.includes(type) ? type : null,
+      rpe: [], talk: null, fuel: null, next: '', faded,
+      settled: facts.rises.map((r) => r.settled), removed: facts.rises.map(() => false),
+      data: { power: true, hr: true, cad: true, effort: true },
+      ticks: t
+    };
+  }
+
+  // Pure: the Strava description from the answers. Anything not answered or switched off is left out.
+  function buildSurveyText(a, facts) {
+    const type = a.type;
+    const items = surveyItems(type, facts);
+    const on = (k) => items.includes(k) && (type ? true : !!a.ticks[k]) && (!(k in a.data) || !type || a.data[k]);
+    // "value (set 1) / value (set 2)", or just the value with one set
+    const perSet = (vals) => (vals.length > 1 ? vals.map((v, i) => (v ? `${v} (set ${i + 1})` : '')).filter(Boolean).join(' / ') : vals[0] || '');
+    const lines = [type || 'Ride'];
+
+    const felt = [];
+    if (on('felt')) {
+      const n = surveySetCount(type, facts);
+      const f = perSet(Array.from({ length: n }, (_, i) => (a.rpe[i] ? `RPE ${a.rpe[i]}` : '')));
+      if (f) felt.push(f);
+    }
+    if (on('talk') && a.talk) felt.push(`talk test: ${a.talk}`);
+    if (felt.length) lines.push(`Felt: ${felt.join(' / ')}`);
+    if (on('fuel') && a.fuel > 0) lines.push(`Fuel: ${a.fuel} g carbohydrate`);
+    if (on('rise')) {
+      facts.rises.forEach((r, i) => {
+        if (a.removed[i]) return;
+        const parts = [`at ${r.min} min`];
+        if (r.watts !== null) parts.push(`${r.watts} W`);
+        if (r.bpm) parts.push(`${r.bpm} bpm`);
+        if (r.eased !== null) parts.push(`eased to ${r.eased} W`);
+        if (a.settled[i]) parts.push(`settled ${a.settled[i]}`);
+        lines.push(`RPE rise: ${parts.join(' / ')}`);
+      });
+    }
+    if (on('faded')) {
+      const f = perSet(facts.sprintSets.map((set, s) => set.sprints.filter((sp) => a.faded[`${s + 1}-${sp.n}`]).map((sp) => `#${sp.n}`).join(', ')));
+      if (f) lines.push(`Sprints that faded early: ${f}`);
+    }
+    const line = (label, vals) => { const v = perSet(vals); if (v) lines.push(`${label}: ${v}`); };
+    if (type === 'SIT') {
+      const st = facts.sprintSets.map((s) => s.stats);
+      if (on('power')) line('Power', st.map((x) => (x.power ? `${x.power.avg} W avg, ${x.power.max} W peak` : '')));
+      if (on('hr')) line('Heart rate', st.map((x) => (x.hr ? `${x.hr.avg} bpm avg, ${x.hr.max} bpm max` : '')));
+      if (on('cad')) line('Cadence', st.map((x) => (x.cad ? `${x.cad.avg} rpm avg, ${x.cad.max} rpm max` : '')));
+    } else {
+      const st = facts.effortSets.map((s) => s.stats);
+      if (on('effort')) line(facts.effortLabel ? `Average power, ${facts.effortLabel} efforts` : 'Average power of efforts', st.map((x) => (x.power ? `${x.power.avg} W` : '')));
+      if (type === 'HIT') {
+        if (on('hr')) line('Heart rate', st.map((x) => (x.hr ? `${x.hr.avg} bpm avg` : '')));
+        if (on('cad')) line('Cadence', st.map((x) => (x.cad ? `${x.cad.avg} rpm` : '')));
+      } else {
+        const r = facts.ride;
+        if (on('power') && r.power) lines.push(`Power: ${r.power.avg} W avg, ${r.power.max} W peak`);
+        if (on('hr') && r.hr) lines.push(`Heart rate: ${r.hr.avg} bpm avg, ${r.hr.max} bpm max`);
+        if (on('cad') && r.cad) lines.push(`Cadence: ${r.cad.avg} rpm avg, ${r.cad.max} rpm max`);
+      }
+    }
+    const next = String(a.next || '').trim();
+    if (on('next') && next) lines.push(`Next time: ${next}`);
     return lines.join('\n');
   }
 
@@ -5704,7 +6105,7 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
         form.append('file', new Blob([fitBytes], { type: 'application/octet-stream' }), fileName);
         form.append('data_type', 'fit');
         form.append('name', title);
-        form.append('description', buildRideSummary(state.laps, state.records, (byId('workoutName') || {}).value, state.rideRpe));
+        form.append('description', stravaDescription());
         form.append('trainer', '1');
         form.append('external_id', `sprintshift-${startMs}-${count}`);
         return form;
@@ -5782,8 +6183,9 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
       ['btnBtInfoClose', closeBtInfo],
       ['btnConfirmOk', () => closeConfirm(true)],
       ['btnConfirmCancel', () => closeConfirm(false)],
-      ['btnRideRpeSkip', () => pickRideRpe(null)],
-      ['btnRideRpeBack', rideRpeBack],
+      ['btnSurveySave', saveSurvey],
+      ['btnSurveyBack', surveyBack],
+      ['btnRpeRise', logRpeRise],
       ['btnCopyFlag', copyFlagUrl],
       ['btnRideView', () => setRideView(true)],
       ['btnSetupView', () => setRideView(false)],
@@ -5893,6 +6295,8 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
         toggleSprintMode();
       } else if (e.code === 'KeyE' && !e.metaKey && !e.ctrlKey && !e.altKey) {
         toggleErg();
+      } else if (e.code === 'KeyR' && !e.metaKey && !e.ctrlKey && !e.altKey) {
+        logRpeRise();
       } else if (e.code === 'KeyV' && !e.metaKey && !e.ctrlKey && !e.altKey) {
         setRideView(!isRideView());
       } else if (e.key === 'Escape' && isRideView()) {
@@ -5924,12 +6328,12 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
     });
     const confirmDlg = byId('confirmDialog');
     // Esc counts as Cancel (for the ride end: keep riding), so nothing is left waiting
-    if (confirmDlg) confirmDlg.addEventListener('cancel', (e) => { e.preventDefault(); if (rpeStepShown) pickRideRpe(null); else closeConfirm(false); });
-    const rpeGrid = byId('rideRpeGrid');
-    if (rpeGrid) rpeGrid.addEventListener('click', (e) => {
-      const btn = e.target && e.target.closest ? e.target.closest('[data-ride-rpe]') : null;
-      if (btn) pickRideRpe(btn.getAttribute('data-ride-rpe'));
-    });
+    if (confirmDlg) confirmDlg.addEventListener('cancel', (e) => { e.preventDefault(); if (surveyShown) surveyBack(); else closeConfirm(false); });
+    const surveyEl = byId('surveyStep');
+    if (surveyEl) {
+      surveyEl.addEventListener('click', onSurveyClick);
+      surveyEl.addEventListener('input', onSurveyInput);
+    }
     if (confirmDlg) confirmDlg.addEventListener('keydown', (e) => {
       if (!pendingJump || (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight')) return;
       e.preventDefault();

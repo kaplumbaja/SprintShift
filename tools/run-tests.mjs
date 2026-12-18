@@ -15,7 +15,7 @@ const scripts = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => m
 let appJs = scripts[scripts.length - 1];
 const HOOK = '  if (document.readyState';
 if (!appJs.includes(HOOK)) throw new Error('Could not find the init hook in sprintshift.html');
-appJs = appJs.replace(HOOK, `  globalThis.__app = { state, jumpToBlock, shiftGear, currentTargetRpe, rpeDescription, getRideClockSec, getRideTotalSec, pausedSecondTick, updateCurveCache, getGraphScale, sameLoadGear, rampWattsAt, getActiveErgBlock, rpeNumberColor, toggleSprintMode, resumeErg, toggleErg, workoutSecondTick, getPlanRemainingSec, handleClickButtons, buildBlocksFromText, recordTelemetryTick, finalizeCurrentLap, buildFitBinary, upsertWorkout, workoutFileName, workoutNameFromFile, buildWorkoutBackup, parseWorkoutBackup, mergeWorkoutBackup, stravaActivityTitle, buildRideSummary, rampZoneSlices, nameWithoutRpe, parseRideRpe, stravaAuthorizeUrl, parseStravaCallback, stravaScopeOk, stravaDuplicateId, validStravaAppDetails, stravaRideUploaded };\n${HOOK}`);
+appJs = appJs.replace(HOOK, `  globalThis.__app = { state, jumpToBlock, shiftGear, currentTargetRpe, rpeDescription, getRideClockSec, getRideTotalSec, pausedSecondTick, updateCurveCache, getGraphScale, sameLoadGear, rampWattsAt, getActiveErgBlock, rpeNumberColor, toggleSprintMode, resumeErg, toggleErg, workoutSecondTick, getPlanRemainingSec, handleClickButtons, buildBlocksFromText, recordTelemetryTick, finalizeCurrentLap, buildFitBinary, upsertWorkout, workoutFileName, workoutNameFromFile, buildWorkoutBackup, parseWorkoutBackup, mergeWorkoutBackup, stravaActivityTitle, rampZoneSlices, guessWorkoutType, surveyFacts, defaultSurveyAnswers, buildSurveyText, sprintFaded, riseFacts, effortLength, logRpeRise, stravaDescription, stravaAuthorizeUrl, parseStravaCallback, stravaScopeOk, stravaDuplicateId, validStravaAppDetails, stravaRideUploaded };\n${HOOK}`);
 
 // --- Sandbox with a tiny DOM stub (every getElementById returns null; the app is null-safe) ---
 let nowMs = 1000;
@@ -574,39 +574,100 @@ check('RPE text: a range inside one feel gives it once', app.rpeDescription('6-7
   state.workoutRunning = false; state.workoutFinished = false; state.parsedBlocks = [];
 }
 
-// --- Strava ride summary: one line per interval ridden, with RPE, time, power, cadence and HR ---
+// --- Post-ride survey: workout type, numbers from the ride, Strava text ---
 {
-  state.parsedBlocks = app.buildBlocksFromText('2 min easy RPE 2\n15 sec sprint\n2 min 250W ERG\n2 min tempo RPE 5', 300);
-  Object.assign(state, { records: [], laps: [], currentLapRecords: [], stops: [], stoppedNow: false, totalDistanceM: 0, totalWorkJ: 0, recordingStartTime: null, currentLapStartMs: null, workoutRunning: true, workoutFinished: false, endPrompt: false, jumpGraceSec: 0, liveWatts: 150, liveCadence: 85, liveHr: 120, cadenceSeen: true });
+  const T = (name, text) => app.guessWorkoutType(name, text ? app.buildBlocksFromText(text, 300) : [], 300);
+  check('Survey type: title words win, the first one in the title counts', [T('LIT 3h'), T('Zone 2 endurance'), T('SIT 2x4x30s'), T('VO2 40/20'), T('HIIT + sprints'), T('Sprints then VO2'), T('Hello')], ['LIT', 'LIT', 'SIT', 'HIT', 'HIT', 'SIT', null]);
+  check('Survey type: without title words, the main set decides', [
+    T('', 'MAIN SET\n6 x 15 sec sprint, 3 min easy between'),
+    T('', 'MAIN SET\n5 x 3 min RPE 8, 3 min easy between'),
+    T('', 'MAIN SET\n90 min RPE 3'),
+    T('', 'MAIN SET\n20 min RPE 6')], ['SIT', 'HIT', 'LIT', null]);
+  check('Survey: effort lengths as written', ['40', '240', '90', '150'].map((v) => app.effortLength(Number(v))), ['40 s', '4 min', '90 s', '2:30 min']);
+  check('Survey: a sprint fades when its middle or last third drops under 75%', [
+    app.sprintFaded([900, 900, 900, 880, 860, 850, 820, 800, 790]),
+    app.sprintFaded([1000, 1000, 1000, 600, 600, 600, 600, 600, 600]),
+    app.sprintFaded([900, 900, 900, 850, 850, 850, 500, 500, 500]),
+    app.sprintFaded([900, 900])], [false, true, true, false]);
+
+  // A ride: 2 sets of 3 x 20 s sprints (rides set 2's sprint 3 faded), then one 4 min HIT-type rep
+  state.parsedBlocks = app.buildBlocksFromText('MAIN SET\n2 sets of 3 x 20 sec sprint, 1 min easy between, 2 min between sets', 300);
+  Object.assign(state, { records: [], laps: [], currentLapRecords: [], stops: [], stoppedNow: false, totalDistanceM: 0, totalWorkJ: 0, recordingStartTime: null, currentLapStartMs: null, workoutRunning: true, workoutFinished: false, endPrompt: false, jumpGraceSec: 0, cadenceSeen: true, rpeRises: [], surveyText: null });
   app.jumpToBlock(0);
-  let t = Date.UTC(2026, 11, 17, 8, 0, 0);
-  const tick = (n, w, c, hr) => { for (let k = 0; k < n; k++) { Object.assign(state, { liveWatts: typeof w === 'function' ? w(k) : w, liveCadence: c, liveHr: hr }); app.workoutSecondTick(t += 1000, false); } };
-  tick(120, 150, 85, 120);
-  tick(15, (k) => (k === 5 ? 900 : 600), 110, 150);
-  tick(130, 250, 92, 145); // 2:00 ERG plus 10 s into the tempo
-  app.jumpToBlock(1, t);   // jump back after 0:10 of tempo: the tempo shows as cut short
-  tick(2, 300, 100, 150);  // passed through: too short to list
-  app.jumpToBlock(3, t);
-  tick(60, 200, 88, 140);
+  let t = Date.UTC(2026, 11, 18, 8, 0, 0);
+  for (const b of state.parsedBlocks) {
+    for (let k = 0; k < b.duration; k++) {
+      const faded = /Set 2\/2 · Sprint 3\//.test(b.description) && k >= 7;
+      Object.assign(state, { liveWatts: b.isSprint ? (faded ? 500 : 900) : 150, liveCadence: b.isSprint ? 120 : 85, liveHr: b.isSprint ? 160 : 130 });
+      app.workoutSecondTick(t += 1000, false);
+    }
+  }
   app.finalizeCurrentLap(t);
-  const text = app.buildRideSummary(state.laps, state.records, ' VO2  test ');
-  const lines = text.split('\n');
-  check('Summary: header has name, total time, avg power, cadence and HR', lines[0], `VO2 test · 5:27 · ${Math.round(state.records.reduce((a, r) => a + r.power, 0) / state.records.length)} W avg · ${Math.round(state.records.reduce((a, r) => a + r.cadence, 0) / state.records.length)} rpm · ${Math.round(state.records.reduce((a, r) => a + r.hr, 0) / state.records.length)} bpm`);
-  check('Summary: an interval line has RPE, time, power, cadence and HR', lines[2].replace(/^1\. .*? · 2:00/, '1. X · 2:00'), '1. X · 2:00 · RPE 2 · 150 W · 85 rpm · 120 bpm');
-  check('Summary: a sprint shows avg and peak power and max cadence', / · 0:15 · .* · 620 W avg · 900 W peak · 110 rpm \(max 110\) · 150 bpm$/.test(lines[3]), true);
-  check('Summary: an ERG interval shows its target watts', / · 2:00 · ERG 250 W · 250 W · 92 rpm · 145 bpm$/.test(lines[4]), true);
-  check('Summary: a cut-short interval shows time of planned', / · 0:10 of 2:00 · RPE 5 · /.test(lines[5]), true);
-  check('Summary: a pass-through under 3 s is left out, a re-ride gets its own line', [lines.length, /^5\. .* · 1:00 of 2:00 · RPE 5 · 200 W/.test(lines[6])], [9, true]);
-  check('Summary: ends with Recorded with SprintShift', lines[8], 'Recorded with SprintShift');
-  check('Summary: the name drops the RPE shown as target', [lines[2].startsWith('1. easy · 2:00 · RPE 2'), lines[5].startsWith('4. tempo · 0:10')], [true, true]);
-  check('Summary: RPE removal keeps other RPEs and tidies up', [app.nameWithoutRpe('Sprint 1/3: All-out RPE 10', '10'), app.nameWithoutRpe('Tempo (RPE 5-6) steady', '5-6'), app.nameWithoutRpe('Build RPE 4 to RPE 6', '6'), app.nameWithoutRpe('RPE 3', '3')], ['Sprint 1/3: All-out', 'Tempo steady', 'Build RPE 4 to', '']);
-  const withRpe = app.buildRideSummary(state.laps, state.records, 'VO2 test', 7).split('\n');
-  check('Summary: the overall RPE is the first line, then the ride line', [withRpe[0], withRpe[1].startsWith('VO2 test · 5:27')], ['Overall RPE 7/10 · ' + app.rpeDescription('7'), true]);
-  check('Ride RPE: only whole numbers 1-10 count', ['7', 10, '0', '11', '', null, 'x', '6.6'].map(app.parseRideRpe), [7, 10, null, null, null, null, null, 7]);
-  state.laps.push({ timerSec: 300, avgPower: 130, maxPower: 140, avgCadence: 255, maxCadence: 255, avgHr: 255, maxHr: 255, block: { name: 'Free ride', plannedSec: null, isFree: true } });
-  const free = app.buildRideSummary(state.laps, [], '').split('\n');
-  check('Summary: free ride unnumbered, no cadence or HR when missing, no header without records', [free[0].startsWith('1. '), free[free.length - 3]], [true, 'Free ride · 5:00 · 130 W']);
-  state.workoutRunning = false; state.parsedBlocks = []; state.laps = []; state.records = [];
+  const facts = app.surveyFacts(state.laps, state.records, []);
+  check('Survey facts: sprints grouped into 2 sets of 3', facts.sprintSets.map((s) => s.sprints.length), [3, 3]);
+  check('Survey facts: only the fading sprint is pre-marked', facts.sprintSets.map((s) => s.sprints.map((x) => x.faded)), [[false, false, false], [false, false, true]]);
+  check('Survey facts: set 1 power, HR and cadence over the sprints only', facts.sprintSets[0].stats, { power: { avg: 900, max: 900 }, hr: { avg: 160, max: 160 }, cad: { avg: 120, max: 120 } });
+
+  const a = app.defaultSurveyAnswers('SIT', facts, null);
+  check('Survey SIT: nothing answered gives the type and the ride numbers', app.buildSurveyText(a, facts).split('\n'), [
+    'SIT', 'Sprints that faded early: #3 (set 2)',
+    `Power: 900 W avg, 900 W peak (set 1) / ${facts.sprintSets[1].stats.power.avg} W avg, 900 W peak (set 2)`,
+    'Heart rate: 160 bpm avg, 160 bpm max (set 1) / 160 bpm avg, 160 bpm max (set 2)',
+    'Cadence: 120 rpm avg, 120 rpm max (set 1) / 120 rpm avg, 120 rpm max (set 2)']);
+  Object.assign(a, { rpe: [9, null], fuel: 90, next: '  longer warm-up ' });
+  a.data.hr = false; a.data.cad = false; a.faded = {};
+  check('Survey SIT: answers in, switched-off and unanswered parts left out', app.buildSurveyText(a, facts).split('\n'), [
+    'SIT', 'Felt: RPE 9 (set 1)', 'Fuel: 90 g carbohydrate',
+    `Power: 900 W avg, 900 W peak (set 1) / ${facts.sprintSets[1].stats.power.avg} W avg, 900 W peak (set 2)`, 'Next time: longer warm-up']);
+
+  // RPE rises: 30 s before, bpm at the press, 1-5 min after, settled from heart rate
+  const recs = Array.from({ length: 700 }, (_, k) => ({ power: k < 400 ? 200 : 180, hr: k < 460 ? 140 + Math.floor(k / 100) : 150, cadence: 90 }));
+  check('Survey RPE rise: W, bpm, eased to and settled', app.riseFacts(recs, 399), { min: 7, watts: 200, bpm: 143, eased: 180, settled: 'yes' });
+  const climbing = recs.map((r, k) => ({ ...r, hr: 130 + Math.floor(k / 10) }));
+  check('Survey RPE rise: still climbing is not settled; too little after leaves eased and settled out', [app.riseFacts(climbing, 100).settled, app.riseFacts(recs, 690).eased, app.riseFacts(recs, 690).settled], ['no', null, null]);
+
+  const litFacts = { sprintSets: [], effortSets: [], effortLabel: '', ride: { power: null, hr: null, cad: null }, rises: [app.riseFacts(recs, 399), { min: 9, watts: 190, bpm: null, eased: null, settled: null }] };
+  const lit = app.defaultSurveyAnswers('LIT', litFacts, null);
+  Object.assign(lit, { rpe: [3], talk: 'yes', fuel: 130 });
+  check('Survey LIT: every RPE rise has its own line, missing parts left out', app.buildSurveyText(lit, litFacts).split('\n'), [
+    'LIT', 'Felt: RPE 3 / talk test: yes', 'Fuel: 130 g carbohydrate',
+    'RPE rise: at 7 min / 200 W / 143 bpm / eased to 180 W / settled yes', 'RPE rise: at 9 min / 190 W']);
+  lit.removed[0] = true; lit.rpe = []; lit.talk = 'no';
+  check('Survey LIT: a removed rise is left out, talk test alone', app.buildSurveyText(lit, litFacts).split('\n').slice(1, 2), ['Felt: talk test: no']);
+
+  const hitFacts = { sprintSets: [], effortSets: [{ stats: { power: { avg: 345, max: 400 }, hr: { avg: 162, max: 170 }, cad: { avg: 96, max: 100 } } }, { stats: { power: { avg: 338, max: 390 }, hr: { avg: 166, max: 172 }, cad: { avg: 93, max: 99 } } }], effortLabel: '40 s', ride: { power: null, hr: null, cad: null }, rises: [] };
+  const hit = app.defaultSurveyAnswers('HIT', hitFacts, null);
+  hit.rpe = [8, 9];
+  check('Survey HIT: RPE, effort power, HR and cadence per set', app.buildSurveyText(hit, hitFacts).split('\n'), [
+    'HIT', 'Felt: RPE 8 (set 1) / RPE 9 (set 2)', 'Average power, 40 s efforts: 345 W (set 1) / 338 W (set 2)',
+    'Heart rate: 162 bpm avg (set 1) / 166 bpm avg (set 2)', 'Cadence: 96 rpm (set 1) / 93 rpm (set 2)']);
+
+  const rideFacts = { ...hitFacts, ride: { power: { avg: 212, max: 486 }, hr: { avg: 141, max: 166 }, cad: null } };
+  const other = app.defaultSurveyAnswers(null, rideFacts, null);
+  check('Survey unspecified: first use ticks Felt and Next time only', Object.keys(other.ticks).filter((k) => other.ticks[k]), ['felt', 'next']);
+  Object.assign(other, { rpe: [6, 7], next: 'shorter recoveries' });
+  Object.assign(other.ticks, { power: true, hr: true, cad: true, fuel: true });
+  check('Survey unspecified: only ticked parts, whole-ride numbers', app.buildSurveyText(other, rideFacts).split('\n'), [
+    'Ride', 'Felt: RPE 6 (set 1) / RPE 7 (set 2)', 'Power: 212 W avg, 486 W peak', 'Heart rate: 141 bpm avg, 166 bpm max', 'Next time: shorter recoveries']);
+  const kept = app.defaultSurveyAnswers(null, rideFacts, { felt: true, hr: true });
+  check('Survey unspecified: remembered ticks are used', Object.keys(kept.ticks).filter((k) => kept.ticks[k]), ['felt', 'hr']);
+
+  state.surveyText = 'SIT\nFelt: RPE 10';
+  check('Survey: the saved text is the Strava description', app.stravaDescription(), 'SIT\nFelt: RPE 10');
+  state.surveyText = null;
+  check('Survey: without a survey Strava gets the ride numbers', app.stravaDescription().split('\n')[0], 'SIT');
+
+  // RPE rise logging: only while riding, only in LIT or unspecified workouts
+  state.workoutRunning = true;
+  app.logRpeRise();
+  check('RPE rise: not logged in a SIT workout', state.rpeRises.length, 0);
+  state.parsedBlocks = app.buildBlocksFromText('MAIN SET\n60 min RPE 3', 300);
+  app.logRpeRise();
+  check('RPE rise: logged in a LIT workout at the latest sample', state.rpeRises, [state.records.length - 1]);
+  state.workoutRunning = false;
+  app.logRpeRise();
+  check('RPE rise: not logged while paused', state.rpeRises.length, 1);
+  state.parsedBlocks = []; state.laps = []; state.records = []; state.rpeRises = [];
 }
 
 // --- Zone colours: RPE 3, 4 and 3-4 share Z2 green; RPE 5 is Z3 ---
