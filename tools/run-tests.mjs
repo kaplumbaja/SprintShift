@@ -657,6 +657,32 @@ check('RPE text: a range inside one feel gives it once', app.rpeDescription('6-7
 }
 
 // --- Post-ride survey: workout type, numbers from the ride, Strava text ---
+// The set lines carry thin Unicode spaces for alignment on Strava; plain() drops them
+const plain = (lines) => lines.map((l) => l.replace(/[\u2002-\u200A\u202F]/g, ''));
+// Where each column (before " · ") ends in Strava's font, in em: digits, the alignment spaces and
+// the font's kerning around digits (measured); everything else is the same text in every set line
+const STRAVA_W = { 0: 0.626, 1: 0.526, 2: 0.575, 3: 0.57, 4: 0.552, 5: 0.562, 6: 0.563, 7: 0.494, 8: 0.588, 9: 0.563,
+  '\u2007': 0.6, '\u2002': 0.5, '\u2004': 0.333, '\u2008': 0.257, '\u2005': 0.25, '\u2006': 0.167, '\u2009': 0.125, '\u202F': 0.111, '\u200A': 0.042 };
+const KERN_DD = ['3,-2,-3,-4,2,0,1,-19,6,-2', '-23,30,2,3,-21,1,-3,-27,-3,-46', '-7,17,3,0,-24,0,-4,0,1,-5', '0,0,-9,6,12,0,6,0,3,-15',
+  '7,-20,-23,25,45,8,37,-34,22,-28', '-5,-5,-8,15,15,0,10,1,1,-15', '-2,-7,-20,7,24,5,17,-36,3,-17', '-12,0,1,13,-45,-12,-33,46,0,0',
+  '6,3,0,7,12,0,5,-6,16,-1', '1,9,-1,-10,-6,-5,0,0,6,17'].map((r) => r.split(',').map(Number));
+const KERN_PRE = { '(': [-46, -3, -4, -2, -36, -10, -32, 0, -21, -30], '#': [-2, 5, -2, -7, -3, -3, -4, -13, -1, 13] };
+const KERN_POST = { ')': [-46, -4, -6, -6, -28, -3, -32, -1, -21, -26], ':': [-9, 1, -2, -20, -19, -16, -14, -30, -8, 0] };
+const isDigit = (c) => c >= '0' && c <= '9';
+const columnsEm = (line) => {
+  const ends = [];
+  let em = 0;
+  [...line].forEach((c, i, all) => {
+    if (line.startsWith(' · ', i)) ends.push(em);
+    em += STRAVA_W[c] || 0;
+    const p = all[i - 1];
+    if (p !== undefined && isDigit(c) && isDigit(p)) em += KERN_DD[p][c] / 1000;
+    else if (isDigit(c) && KERN_PRE[p]) em += KERN_PRE[p][c] / 1000;
+    else if (isDigit(p) && KERN_POST[c]) em += KERN_POST[c][p] / 1000;
+  });
+  return [...ends, em];
+};
+const misalignEm = (a, b) => Math.max(...columnsEm(a).map((x, i) => Math.abs(x - columnsEm(b)[i])));
 {
   const T = (name, text) => app.guessWorkoutType(name, text ? app.buildBlocksFromText(text, 300) : [], 300);
   check('Survey type: title words win, the first one in the title counts', [T('LIT 3h'), T('Zone 2 endurance'), T('SIT 2x4x30s'), T('VO2 40/20'), T('HIIT + sprints'), T('Sprints then VO2'), T('Hello')], ['LIT', 'LIT', 'SIT', 'HIT', 'HIT', 'SIT', null]);
@@ -690,7 +716,7 @@ check('RPE text: a range inside one feel gives it once', app.rpeDescription('6-7
   check('Survey facts: a ride ended in set 1 still has both planned sets', [early.sprintSets.length, early.sprintSets[1].sprints.length], [2, 0]);
   const early2 = app.defaultSurveyAnswers('SIT', early, null);
   early2.rpe = [8, 9];
-  check('Survey facts: the unridden set has RPE but no numbers', app.buildSurveyText(early2, early).split('\n').slice(1, 3), ['Set 1: RPE 8 · 900 W (900) · 160 bpm (160) · 120 rpm (120)', 'Set 2: RPE 9']);
+  check('Survey facts: the unridden set has RPE but no numbers', plain(app.buildSurveyText(early2, early).split('\n').slice(1, 3)), ['Set 1: RPE 8 · 900 W (900) · 160 bpm (160) · 120 rpm (120)', 'Set 2: RPE 9']);
   const plan = (text) => app.surveyFacts([], [], [], app.buildBlocksFromText(text, 300));
   check('Survey facts: sets written on their own lines count as sets', plan('MAIN SET\nSet 1: 4 x 30 s all-out, 4 min easy between\n10 min easy\nSet 2: 4 x 30 s all-out, 4 min easy between').sprintSets.length, 2);
   check('Survey facts: "2 x (5 x 40 s / 20 s)" is two sets of efforts', plan('MAIN SET\n2 x (5 x 40 s RPE 9 / 20 s easy), 5 min easy between sets').effortSets.length, 2);
@@ -700,12 +726,12 @@ check('RPE text: a range inside one feel gives it once', app.rpeDescription('6-7
   check('Survey facts: set 1 power, HR and cadence over the sprints only', facts.sprintSets[0].stats, { power: { avg: 900, max: 900 }, hr: { avg: 160, max: 160 }, cad: { avg: 120, max: 120 } });
 
   const a = app.defaultSurveyAnswers('SIT', facts, null);
-  check('Survey SIT: nothing answered gives the type and the ride numbers', app.buildSurveyText(a, facts).split('\n'), [
+  check('Survey SIT: nothing answered gives the type and the ride numbers', plain(app.buildSurveyText(a, facts).split('\n')), [
     'SIT · sprint average (peak)', 'Set 1: 900 W (900) · 160 bpm (160) · 120 rpm (120)',
     `Set 2: ${facts.sprintSets[1].stats.power.avg} W (900) · 160 bpm (160) · 120 rpm (120) · #3 faded`]);
   Object.assign(a, { rpe: [9, null], fuel: 90, next: '  longer warm-up ' });
   a.data.hr = false; a.data.cad = false; a.faded = {};
-  check('Survey SIT: answers in, switched-off and unanswered parts left out', app.buildSurveyText(a, facts).split('\n'), [
+  check('Survey SIT: answers in, switched-off and unanswered parts left out', plain(app.buildSurveyText(a, facts).split('\n')), [
     'SIT · sprint average (peak)', 'Set 1: RPE 9 · 900 W (900)',
     `Set 2: ${facts.sprintSets[1].stats.power.avg} W (900)`, 'Carbs: 90 g', 'Next: longer warm-up']);
 
@@ -727,7 +753,7 @@ check('RPE text: a range inside one feel gives it once', app.rpeDescription('6-7
   const hitFacts = { sprintSets: [], effortSets: [{ stats: { power: { avg: 345, max: 400 }, hr: { avg: 162, max: 170 }, cad: { avg: 96, max: 100 } } }, { stats: { power: { avg: 338, max: 390 }, hr: { avg: 166, max: 172 }, cad: { avg: 93, max: 99 } } }], effortLabel: '40 s', ride: { power: null, hr: null, cad: null }, rises: [] };
   const hit = app.defaultSurveyAnswers('HIT', hitFacts, null);
   hit.rpe = [8, 9];
-  check('Survey HIT: RPE, effort power, HR and cadence per set', app.buildSurveyText(hit, hitFacts).split('\n'), [
+  check('Survey HIT: RPE, effort power, HR and cadence per set', plain(app.buildSurveyText(hit, hitFacts).split('\n')), [
     'HIT · 40 s efforts', 'Set 1: RPE 8 · 345 W · 162 bpm · 96 rpm', 'Set 2: RPE 9 · 338 W · 166 bpm · 93 rpm']);
 
   const rideFacts = { ...hitFacts, ride: { power: { avg: 212, max: 486 }, hr: { avg: 141, max: 166 }, cad: null } };
@@ -735,7 +761,7 @@ check('RPE text: a range inside one feel gives it once', app.rpeDescription('6-7
   check('Survey unspecified: first use ticks RPE and Next time only', Object.keys(other.ticks).filter((k) => other.ticks[k]), ['felt', 'next']);
   Object.assign(other, { rpe: [6, 7], next: 'shorter recoveries' });
   Object.assign(other.ticks, { power: true, hr: true, cad: true, fuel: true });
-  check('Survey unspecified: only ticked parts, whole-ride numbers', app.buildSurveyText(other, rideFacts).split('\n'), [
+  check('Survey unspecified: only ticked parts, whole-ride numbers', plain(app.buildSurveyText(other, rideFacts).split('\n')), [
     'Ride', 'Set 1: RPE 6', 'Set 2: RPE 7', 'Power: 212 W (peak 486 W)', 'HR: 141 bpm (max 166 bpm)', 'Next: shorter recoveries']);
   const one = app.defaultSurveyAnswers('HIT', { ...hitFacts, effortSets: hitFacts.effortSets.slice(0, 1) }, null);
   Object.assign(one, { rpe: [9], fuel: 60, next: 'go 10 W up' });
@@ -744,9 +770,26 @@ check('RPE text: a range inside one feel gives it once', app.rpeDescription('6-7
   const padFacts = { ...hitFacts, sprintSets: [{ stats: { power: { avg: 936, max: 1080 }, hr: { avg: 160, max: 169 }, cad: { avg: 106, max: 115 } }, sprints: [] }, { stats: { power: { avg: 1007, max: 1051 }, hr: { avg: 99, max: 169 }, cad: { avg: 96, max: 105 } }, sprints: [] }] };
   const pad = app.defaultSurveyAnswers('SIT', padFacts, null);
   pad.rpe = [9, 10];
-  check('Survey: shorter numbers get figure spaces so the sets line up', app.buildSurveyText(pad, padFacts).split('\n').slice(1), [
-    'Set 1: RPE \u20079 · \u2007936 W (1080) · 160 bpm (169) · 106 rpm (115)',
-    'Set 2: RPE 10 · 1007 W (1051) · \u200799 bpm (169) · \u200796 rpm (105)']);
+  const padLines = app.buildSurveyText(pad, padFacts).split('\n').slice(1);
+  check('Survey: the set lines read the same without their alignment spaces', plain(padLines), [
+    'Set 1: RPE 9 · 936 W (1080) · 160 bpm (169) · 106 rpm (115)',
+    'Set 2: RPE 10 · 1007 W (1051) · 99 bpm (169) · 96 rpm (105)']);
+  check('Survey: in Strava\'s font every column ends within 0.03 em (about 0.5 px) across sets', misalignEm(padLines[0], padLines[1]) < 0.03, true);
+  check('Survey: the same lines without alignment spaces would be far off (more than 0.4 em)', misalignEm(...plain(padLines)) > 0.4, true);
+  const hitLines = app.buildSurveyText(hit, hitFacts).split('\n').slice(1);
+  let worst = 0;
+  let seed = 7;
+  const rnd = (lo, hi) => { seed = (seed * 16807) % 2147483647; return lo + (seed % (hi - lo + 1)); };
+  for (let k = 0; k < 300; k++) {
+    const st = () => { const w = rnd(80, 1400); return { power: { avg: w, max: w + rnd(0, 300) }, hr: { avg: rnd(60, 199), max: rnd(150, 210) }, cad: { avg: rnd(60, 140), max: rnd(90, 180) } }; };
+    const f = { ...hitFacts, sprintSets: [{ stats: st(), sprints: [] }, { stats: st(), sprints: [] }, { stats: st(), sprints: [] }] };
+    const ans = app.defaultSurveyAnswers('SIT', f, null);
+    ans.rpe = [rnd(1, 10), rnd(1, 10), rnd(1, 10)];
+    const ls = app.buildSurveyText(ans, f).split('\n').slice(1, 4);
+    worst = Math.max(worst, misalignEm(ls[0], ls[1]), misalignEm(ls[0], ls[2]));
+  }
+  check('Survey: 300 random 3-set SIT texts all line up in Strava\'s font (within 0.045 em, under 1 px)', worst < 0.045, true);
+  check('Survey HIT: set lines line up in Strava\'s font', misalignEm(hitLines[0], hitLines[1]) < 0.03, true);
   const kept = app.defaultSurveyAnswers(null, rideFacts, { felt: true, hr: true });
   check('Survey unspecified: remembered ticks are used', Object.keys(kept.ticks).filter((k) => kept.ticks[k]), ['felt', 'hr']);
 
