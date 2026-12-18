@@ -4072,7 +4072,11 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
       const wattsThere = rampWattsAt(b, target.offset);
       const pctFtp = Math.round((wattsThere / ftp) * 100);
       const st = getBlockZoneStyle(b, ftp);
-      tooltip.textContent = `${jumpLabel(target)} • ${st.zone} • ~${wattsThere}W (${pctFtp}% FTP)${b.targetRpe ? ` • RPE ${currentTargetRpe(b, target.offset)}` : ''}`;
+      // Position in the whole planned workout, then the interval with its length and the second within it
+      const planTotal = state.parsedBlocks.reduce((sum, blk) => sum + blk.duration, 0);
+      const where = `${formatDuration(planSecOf(target))} / ${formatDuration(planTotal)}`;
+      const interval = `Interval ${target.index + 1}/${state.parsedBlocks.length}: ${formatDuration(target.offset || 0)} / ${formatDuration(b.duration)}`;
+      tooltip.textContent = `${where} • ${interval} • ${st.zone} • ~${wattsThere}W (${pctFtp}% FTP)${b.targetRpe ? ` • RPE ${currentTargetRpe(b, target.offset)}` : ''}`;
       tooltip.classList.remove('hidden');
       if (hoverLine && wrap) {
         hoverLine.style.left = `${e.clientX - wrap.getBoundingClientRect().left}px`;
