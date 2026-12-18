@@ -3032,7 +3032,7 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
           const effort = classifyEffort(`${notes} ${headerName}`, ftp, { mult: 0.65, rpe: '3-4' });
           const first = body.length ? body[0].split(/(?<=[.!?])\s+/)[0] : '';
           const desc = first ? `${headerName}: ${first}` : headerName;
-          blocks.push(makeBlock(currentSection, toSec(headerDur[1], headerDur[2]), desc.length > 110 ? `${desc.slice(0, 107)}…` : desc, effort));
+          blocks.push(makeBlock(currentSection, toSec(headerDur[1], headerDur[2]), desc, effort));
           lastWork = [blocks[blocks.length - 1]];
           if (OPEN_ENDED.test(notes)) {
             openEnded = { after: blocks.length, rpe: effort.endRpe, from: header.prefix ? headerName : headerName.toLowerCase() };
@@ -3319,7 +3319,7 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
       const endW = b.targetWatts;
       let doneSteps = 0;
       let fromW = startW;
-      const base = b.description.length > 80 ? `${b.description.slice(0, 77).trim()}…` : b.description;
+      const base = b.description;
       parts.forEach((p, k) => {
         const last = k === parts.length - 1;
         doneSteps += p.span / p.step;
