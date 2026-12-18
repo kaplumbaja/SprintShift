@@ -669,7 +669,7 @@ check('RPE text: a range inside one feel gives it once', app.rpeDescription('6-7
   check('Survey facts: a ride ended in set 1 still has both planned sets', [early.sprintSets.length, early.sprintSets[1].sprints.length], [2, 0]);
   const early2 = app.defaultSurveyAnswers('SIT', early, null);
   early2.rpe = [8, 9];
-  check('Survey facts: the unridden set has RPE but no numbers', app.buildSurveyText(early2, early).split('\n').slice(1, 3), ['RPE: 8 (set 1) / 9 (set 2)', 'Power: 900 W (peak 900 W) / –']);
+  check('Survey facts: the unridden set has RPE but no numbers', app.buildSurveyText(early2, early).split('\n').slice(1, 3), ['Set 1: RPE 8 · 900 W (900) · 160 bpm (160) · 120 rpm (120)', 'Set 2: RPE 9']);
   const plan = (text) => app.surveyFacts([], [], [], app.buildBlocksFromText(text, 300));
   check('Survey facts: sets written on their own lines count as sets', plan('MAIN SET\nSet 1: 4 x 30 s all-out, 4 min easy between\n10 min easy\nSet 2: 4 x 30 s all-out, 4 min easy between').sprintSets.length, 2);
   check('Survey facts: "2 x (5 x 40 s / 20 s)" is two sets of efforts', plan('MAIN SET\n2 x (5 x 40 s RPE 9 / 20 s easy), 5 min easy between sets').effortSets.length, 2);
@@ -680,15 +680,13 @@ check('RPE text: a range inside one feel gives it once', app.rpeDescription('6-7
 
   const a = app.defaultSurveyAnswers('SIT', facts, null);
   check('Survey SIT: nothing answered gives the type and the ride numbers', app.buildSurveyText(a, facts).split('\n'), [
-    'SIT', 'Faded: #3 (set 2)',
-    `Power: 900 W (peak 900 W) / ${facts.sprintSets[1].stats.power.avg} W (peak 900 W)`,
-    'HR: 160 bpm (max 160 bpm) / 160 bpm (max 160 bpm)',
-    'Cadence: 120 rpm (max 120 rpm) / 120 rpm (max 120 rpm)']);
+    'SIT · sprint average (peak)', 'Set 1: 900 W (900) · 160 bpm (160) · 120 rpm (120)',
+    `Set 2: ${facts.sprintSets[1].stats.power.avg} W (900) · 160 bpm (160) · 120 rpm (120) · #3 faded`]);
   Object.assign(a, { rpe: [9, null], fuel: 90, next: '  longer warm-up ' });
   a.data.hr = false; a.data.cad = false; a.faded = {};
   check('Survey SIT: answers in, switched-off and unanswered parts left out', app.buildSurveyText(a, facts).split('\n'), [
-    'SIT', 'RPE: 9 (set 1)',
-    `Power: 900 W (peak 900 W) / ${facts.sprintSets[1].stats.power.avg} W (peak 900 W)`, 'Carbs: 90 g', 'Next: longer warm-up']);
+    'SIT · sprint average (peak)', 'Set 1: RPE 9 · 900 W (900)',
+    `Set 2: ${facts.sprintSets[1].stats.power.avg} W (900)`, 'Carbs: 90 g', 'Next: longer warm-up']);
 
   // RPE rises: 30 s before, bpm at the press, 1-5 min after, settled from heart rate
   const recs = Array.from({ length: 700 }, (_, k) => ({ power: k < 400 ? 200 : 180, hr: k < 460 ? 140 + Math.floor(k / 100) : 150, cadence: 90 }));
@@ -700,8 +698,8 @@ check('RPE text: a range inside one feel gives it once', app.rpeDescription('6-7
   const lit = app.defaultSurveyAnswers('LIT', litFacts, null);
   Object.assign(lit, { rpe: [3], talk: 'yes', fuel: 130 });
   check('Survey LIT: every RPE rise has its own line, missing parts left out', app.buildSurveyText(lit, litFacts).split('\n'), [
-    'LIT', 'RPE: 3 / talk: yes',
-    'RPE rise 7 min: 200 W, 143 bpm, eased to 180 W, settled', 'RPE rise 9 min: 190 W', 'Carbs: 130 g']);
+    'LIT', 'RPE: 3 · talk: yes',
+    'RPE rise 7 min: 200 W · 143 bpm · eased to 180 W · settled', 'RPE rise 9 min: 190 W', 'Carbs: 130 g']);
   lit.removed[0] = true; lit.rpe = []; lit.talk = 'no';
   check('Survey LIT: a removed rise is left out, talk test alone', app.buildSurveyText(lit, litFacts).split('\n').slice(1, 2), ['Talk: no']);
 
@@ -709,8 +707,7 @@ check('RPE text: a range inside one feel gives it once', app.rpeDescription('6-7
   const hit = app.defaultSurveyAnswers('HIT', hitFacts, null);
   hit.rpe = [8, 9];
   check('Survey HIT: RPE, effort power, HR and cadence per set', app.buildSurveyText(hit, hitFacts).split('\n'), [
-    'HIT', 'RPE: 8 (set 1) / 9 (set 2)', 'Power 40 s: 345 W / 338 W',
-    'HR: 162 bpm / 166 bpm', 'Cadence: 96 rpm / 93 rpm']);
+    'HIT · 40 s efforts', 'Set 1: RPE 8 · 345 W · 162 bpm · 96 rpm', 'Set 2: RPE 9 · 338 W · 166 bpm · 93 rpm']);
 
   const rideFacts = { ...hitFacts, ride: { power: { avg: 212, max: 486 }, hr: { avg: 141, max: 166 }, cad: null } };
   const other = app.defaultSurveyAnswers(null, rideFacts, null);
@@ -718,14 +715,18 @@ check('RPE text: a range inside one feel gives it once', app.rpeDescription('6-7
   Object.assign(other, { rpe: [6, 7], next: 'shorter recoveries' });
   Object.assign(other.ticks, { power: true, hr: true, cad: true, fuel: true });
   check('Survey unspecified: only ticked parts, whole-ride numbers', app.buildSurveyText(other, rideFacts).split('\n'), [
-    'Ride', 'RPE: 6 (set 1) / 7 (set 2)', 'Power: 212 W (peak 486 W)', 'HR: 141 bpm (max 166 bpm)', 'Next: shorter recoveries']);
+    'Ride', 'Set 1: RPE 6', 'Set 2: RPE 7', 'Power: 212 W (peak 486 W)', 'HR: 141 bpm (max 166 bpm)', 'Next: shorter recoveries']);
+  const one = app.defaultSurveyAnswers('HIT', { ...hitFacts, effortSets: hitFacts.effortSets.slice(0, 1) }, null);
+  Object.assign(one, { rpe: [9], fuel: 60, next: 'go 10 W up' });
+  check('Survey HIT: one set has no "Set 1:" label; carbs come right before Next', app.buildSurveyText(one, { ...hitFacts, effortSets: hitFacts.effortSets.slice(0, 1) }).split('\n'), [
+    'HIT · 40 s efforts', 'RPE 9 · 345 W · 162 bpm · 96 rpm', 'Carbs: 60 g', 'Next: go 10 W up']);
   const kept = app.defaultSurveyAnswers(null, rideFacts, { felt: true, hr: true });
   check('Survey unspecified: remembered ticks are used', Object.keys(kept.ticks).filter((k) => kept.ticks[k]), ['felt', 'hr']);
 
   state.surveyText = 'SIT\nRPE set 1: 10';
   check('Survey: the saved text is the Strava description', app.stravaDescription(), 'SIT\nRPE set 1: 10');
   state.surveyText = null;
-  check('Survey: without a survey Strava gets the ride numbers', app.stravaDescription().split('\n')[0], 'SIT');
+  check('Survey: without a survey Strava gets the ride numbers', app.stravaDescription().split('\n')[0], 'SIT · sprint average (peak)');
 
   // RPE rise logging: only while riding, only in LIT or unspecified workouts
   state.workoutRunning = true;

@@ -5830,23 +5830,49 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
     const type = a.type;
     const items = surveyItems(type, facts);
     const on = (k) => items.includes(k) && (type ? true : !!a.ticks[k]) && (!(k in a.data) || !type || a.data[k]);
-    // Kept short to read at a glance. Set labels only on the RPE line; the other per-set lines
-    // follow the same order ("345 W / 338 W"), a set without numbers shows "–"
-    const perSet = (vals) => (vals.some(Boolean) ? vals.map((v) => v || '–').join(' / ') : '');
-    // Sparse lists (faded sprints) keep their set: "#3 (set 2)"
-    const perSetLabelled = (vals) => (vals.length > 1 ? vals.map((v, i) => (v ? `${v} (set ${i + 1})` : '')).filter(Boolean).join(' / ') : vals[0] || '');
+    // Kept short and table-like: one line per set, its values always in the same order, so the
+    // values of the sets sit under each other ("Set 1: RPE 8 · 384 W · 165 bpm · 104 rpm")
+    const withTop = (avg, top, unit) => `${avg} ${unit} (${top})`;
     const lines = [type || 'Ride'];
-
-    // "RPE: 9 (set 1) / 10 (set 2)", or "RPE: 3 / talk: yes" with one set
-    const felt = [];
-    if (on('felt')) {
-      const n = surveySetCount(type, facts);
-      const rpe = [];
-      for (let i = 0; i < n; i++) if (a.rpe[i]) rpe.push(n > 1 ? `${a.rpe[i]} (set ${i + 1})` : `${a.rpe[i]}`);
-      if (rpe.length) felt.push(`RPE: ${rpe.join(' / ')}`);
+    const sit = type === 'SIT';
+    const sets = sit ? facts.sprintSets : facts.effortSets;
+    const n = Math.max(on('felt') ? surveySetCount(type, facts) : 0, sets.length);
+    const rows = [];
+    let shown = false; // any numbers from the ride in the set lines
+    for (let i = 0; i < n; i++) {
+      const st = sets[i] ? sets[i].stats : {};
+      const parts = [];
+      if (on('felt') && a.rpe[i]) parts.push(`RPE ${a.rpe[i]}`);
+      const nums = [];
+      if (sit) {
+        if (on('power') && st.power) nums.push(withTop(st.power.avg, st.power.max, 'W'));
+        if (on('hr') && st.hr) nums.push(withTop(st.hr.avg, st.hr.max, 'bpm'));
+        if (on('cad') && st.cad) nums.push(withTop(st.cad.avg, st.cad.max, 'rpm'));
+      } else {
+        if (on('effort') && st.power) nums.push(`${st.power.avg} W`);
+        if (type === 'HIT' && on('hr') && st.hr) nums.push(`${st.hr.avg} bpm`);
+        if (type === 'HIT' && on('cad') && st.cad) nums.push(`${st.cad.avg} rpm`);
+      }
+      if (nums.length) shown = true;
+      parts.push(...nums);
+      if (sit && on('faded') && sets[i]) {
+        const f = sets[i].sprints.filter((sp) => a.faded[`${i + 1}-${sp.n}`]).map((sp) => `#${sp.n}`);
+        if (f.length) parts.push(`${f.join(', ')} faded`);
+      }
+      if (parts.length) rows.push(n > 1 ? `Set ${i + 1}: ${parts.join(' · ')}` : parts.join(' · '));
     }
-    if (on('talk') && a.talk) felt.push(`${felt.length ? 'talk' : 'Talk'}: ${a.talk}`);
-    if (felt.length) lines.push(felt.join(' / '));
+    // The header says what the set numbers are
+    if (shown) lines[0] += sit ? ' · sprint average (peak)' : facts.effortLabel ? ` · ${facts.effortLabel} efforts` : ' · effort average';
+    lines.push(...rows);
+
+    // One set (LIT and others): "RPE: 3 · talk: yes"
+    if (on('talk') && a.talk) {
+      const i = lines.length - 1;
+      if (rows.length === 1 && n <= 1 && /^RPE \d/.test(lines[i])) lines[i] = `RPE: ${lines[i].slice(4)} · talk: ${a.talk}`;
+      else lines.push(`Talk: ${a.talk}`);
+    } else if (rows.length === 1 && n <= 1 && /^RPE \d+$/.test(lines[lines.length - 1])) {
+      lines[lines.length - 1] = `RPE: ${lines[lines.length - 1].slice(4)}`;
+    }
     if (on('rise')) {
       facts.rises.forEach((r, i) => {
         if (a.removed[i]) return;
@@ -5855,32 +5881,15 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
         if (r.bpm) parts.push(`${r.bpm} bpm`);
         if (r.eased !== null) parts.push(`eased to ${r.eased} W`);
         if (a.settled[i]) parts.push(a.settled[i] === 'yes' ? 'settled' : 'not settled');
-        lines.push(`RPE rise ${r.min} min${parts.length ? `: ${parts.join(', ')}` : ''}`);
+        lines.push(`RPE rise ${r.min} min${parts.length ? `: ${parts.join(' · ')}` : ''}`);
       });
     }
-    if (on('faded')) {
-      const f = perSetLabelled(facts.sprintSets.map((set, s) => set.sprints.filter((sp) => a.faded[`${s + 1}-${sp.n}`]).map((sp) => `#${sp.n}`).join(', ')));
-      if (f) lines.push(`Faded: ${f}`);
-    }
-    const line = (label, vals) => { const v = perSet(vals); if (v) lines.push(`${label}: ${v}`); };
-    const withTop = (avg, top, word, unit) => `${avg} ${unit} (${word} ${top} ${unit})`;
-    if (type === 'SIT') {
-      const st = facts.sprintSets.map((s) => s.stats);
-      if (on('power')) line('Power', st.map((x) => (x.power ? withTop(x.power.avg, x.power.max, 'peak', 'W') : '')));
-      if (on('hr')) line('HR', st.map((x) => (x.hr ? withTop(x.hr.avg, x.hr.max, 'max', 'bpm') : '')));
-      if (on('cad')) line('Cadence', st.map((x) => (x.cad ? withTop(x.cad.avg, x.cad.max, 'max', 'rpm') : '')));
-    } else {
-      const st = facts.effortSets.map((s) => s.stats);
-      if (on('effort')) line(facts.effortLabel ? `Power ${facts.effortLabel}` : 'Effort power', st.map((x) => (x.power ? `${x.power.avg} W` : '')));
-      if (type === 'HIT') {
-        if (on('hr')) line('HR', st.map((x) => (x.hr ? `${x.hr.avg} bpm` : '')));
-        if (on('cad')) line('Cadence', st.map((x) => (x.cad ? `${x.cad.avg} rpm` : '')));
-      } else {
-        const r = facts.ride;
-        if (on('power') && r.power) lines.push(`Power: ${withTop(r.power.avg, r.power.max, 'peak', 'W')}`);
-        if (on('hr') && r.hr) lines.push(`HR: ${withTop(r.hr.avg, r.hr.max, 'max', 'bpm')}`);
-        if (on('cad') && r.cad) lines.push(`Cadence: ${withTop(r.cad.avg, r.cad.max, 'max', 'rpm')}`);
-      }
+    // Whole-ride numbers (LIT and unspecified rides)
+    if (!sit && type !== 'HIT') {
+      const r = facts.ride;
+      if (on('power') && r.power) lines.push(`Power: ${r.power.avg} W (peak ${r.power.max} W)`);
+      if (on('hr') && r.hr) lines.push(`HR: ${r.hr.avg} bpm (max ${r.hr.max} bpm)`);
+      if (on('cad') && r.cad) lines.push(`Cadence: ${r.cad.avg} rpm (max ${r.cad.max} rpm)`);
     }
     // Carbs always second last, right before Next
     if (on('fuel') && a.fuel > 0) lines.push(`Carbs: ${a.fuel} g`);
