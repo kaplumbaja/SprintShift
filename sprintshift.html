@@ -5208,6 +5208,10 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
       speedMps,
       distanceM: state.totalDistanceM,
       workoutSec: getWorkoutElapsedSec(), // position in the planned workout (for graph alignment)
+      // The gear this second ("erg" in ERG) and an active sprint / VO2 macro: kept with the ride
+      // so a ride can be checked afterwards; not written to the .FIT
+      gear: getActiveErgBlock() ? 'erg' : state.gear,
+      ...(state.inSprintMode ? { macro: state.macroKind || 'sprint' } : {}),
       ...(state.stoppedNow && state.stops.length ? { stopOff: state.stops[state.stops.length - 1].dur } : {})
     };
 

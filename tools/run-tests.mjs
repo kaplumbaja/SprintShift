@@ -605,6 +605,18 @@ check('RPE text: a range inside one feel gives it once', app.rpeDescription('6-7
   sandbox.document.getElementById = () => null;
 }
 
+// --- Ride data keeps the gear each second, "erg" in ERG, and an active sprint / VO2 macro ---
+{
+  state.parsedBlocks = app.buildBlocksFromText('1 min easy\n10 sec sprint\n1 min easy', 300);
+  Object.assign(state, { records: [], laps: [], currentLapRecords: [], stops: [], stoppedNow: false, totalDistanceM: 0, totalWorkJ: 0, recordingStartTime: null, currentLapStartMs: null, workoutRunning: true, workoutFinished: false, endPrompt: false, jumpGraceSec: 0, inSprintMode: false, gear: 8, savedRecoveryGear: 8, liveWatts: 200, liveCadence: 90, cadenceSeen: true });
+  app.jumpToBlock(0);
+  let t = Date.UTC(2026, 11, 18, 9, 0, 0);
+  for (let k = 0; k < 75; k++) app.workoutSecondTick(t += 1000, false);
+  const r = state.records;
+  check('Ride data: gear per second, sprint macro marked', [r[10].gear, r[10].macro, r[63].gear, r[63].macro], [8, undefined, 34, 'sprint']);
+  state.workoutRunning = false; state.parsedBlocks = [];
+}
+
 // --- Pedal to start: 3 s of pedalling starts a loaded workout that hasn't started yet ---
 {
   state.parsedBlocks = app.buildBlocksFromText('1 min easy\n1 min tempo', 300);
