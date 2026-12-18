@@ -1544,22 +1544,28 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
     state.liveSpeedTs = Date.now();
   }
 
-  // Pedal to start: with a workout loaded and the ride not started yet, 3 s of pedalling presses Start
+  // Pedal to start: with a workout loaded and the ride not started yet, 3 s of pedalling presses Start.
+  // A paused ride resumes the same way, once you have stopped pedalling after the pause
+  // (so a pause while still turning the pedals does not end at once).
   const PEDAL_START_SEC = 3;
   let pedalSinceMs = 0;
+  let pedalResumeArmed = false;
   function maybePedalStart(cadence) {
     // Not while a dialog or the unfinished-ride banner waits for an answer
     const dlg = byId('confirmDialog');
     const banner = byId('recoveryBanner');
-    const waiting = state.parsedBlocks.length && !state.workoutRunning && !state.pauseRecording
-      && !state.workoutFinished && !state.recordingStartTime && !(dlg && dlg.open)
-      && !(banner && !banner.classList.contains('hidden'));
+    const idle = state.parsedBlocks.length && !state.workoutRunning && !state.workoutFinished
+      && !(dlg && dlg.open) && !(banner && !banner.classList.contains('hidden'));
+    const paused = idle && !!state.recordingStartTime;
+    if (paused && !(cadence > 0)) pedalResumeArmed = true;
+    const waiting = idle && (!state.recordingStartTime || pedalResumeArmed);
     if (!waiting || !(cadence > 0)) { pedalSinceMs = 0; return; }
     const now = performance.now();
     if (!pedalSinceMs) { pedalSinceMs = now; return; }
     if (now - pedalSinceMs < PEDAL_START_SEC * 1000) return;
     pedalSinceMs = 0;
-    log('Pedalling detected: workout started.');
+    pedalResumeArmed = false;
+    log(paused ? 'Pedalling detected: workout resumed.' : 'Pedalling detected: workout started.');
     toggleWorkoutTimer();
   }
 
@@ -4549,6 +4555,7 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
       updateWakeLock();
       updateGearUI();
       setStartButton('resume');
+      pedalResumeArmed = false; // pedalling resumes only after you have stopped once
       saveSession();
       renderStrava();
       log('Workout paused.');

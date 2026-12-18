@@ -627,9 +627,11 @@ check('RPE text: a range inside one feel gives it once', app.rpeDescription('6-7
   check('Pedal start: a pause in pedalling restarts the 3 s count', state.workoutRunning, false);
   pedal(85, 1000);
   check('Pedal start: 3 s of pedalling starts the workout', state.workoutRunning, true);
-  app.toggleWorkoutTimer(); // pause
+  app.toggleWorkoutTimer(); // pause while still pedalling
   pedal(85, 1000); pedal(85, 2000); pedal(85, 2000);
-  check('Pedal start: a paused ride does not restart by pedalling', state.workoutRunning, false);
+  check('Pedal start: a pause while still pedalling stays paused', state.workoutRunning, false);
+  pedal(0, 1000); pedal(85, 1000); pedal(85, 1000); pedal(85, 1000); pedal(85, 1000);
+  check('Pedal start: stopped, then 3 s of pedalling resumes a paused ride', state.workoutRunning, true);
   Object.assign(state, { workoutRunning: false, pauseRecording: false, recordingStartTime: null, parsedBlocks: [] });
 }
 
