@@ -3823,7 +3823,7 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
   // The Strava description: the survey's text, or the ride's own numbers when there was no survey
   function stravaDescription() {
     if (typeof state.surveyText === 'string') return state.surveyText;
-    const facts = surveyFacts(state.laps, state.records, state.rpeRises);
+    const facts = surveyFacts(state.laps, state.records, state.rpeRises, state.parsedBlocks);
     return buildSurveyText(defaultSurveyAnswers(currentWorkoutType(), facts, loadSurveyTicks()), facts);
   }
 
@@ -3840,7 +3840,7 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
     const textEl = byId('confirmDialogText');
     if (textEl) textEl.classList.add('hidden');
     if (!survey) {
-      const facts = surveyFacts(rideLapsSoFar(), state.records, state.rpeRises);
+      const facts = surveyFacts(rideLapsSoFar(), state.records, state.rpeRises, state.parsedBlocks);
       const guessed = currentWorkoutType();
       survey = { facts, guessed, edited: false, a: defaultSurveyAnswers(guessed, facts, loadSurveyTicks()) };
     }
@@ -3890,6 +3890,7 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
     }
     if (asked('faded')) {
       facts.sprintSets.forEach((set, s) => {
+        if (!set.sprints.length) return; // a set not ridden
         const label = facts.sprintSets.length > 1 ? `Faded early, set ${s + 1}` : 'Faded early';
         h.push(`<div class="sv-row"><span class="sv-lab">${label}</span>${set.sprints.map((sp) => surveyChip(!!a.faded[`${s + 1}-${sp.n}`], `data-sv="faded" data-v="${s + 1}-${sp.n}"`, `#${sp.n}`)).join('')}</div>`);
       });
@@ -5143,7 +5144,7 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
       targetWatts: b.targetWatts, isErg: !!b.isErg, isRamp: !!b.isRamp, rampStartWatts: b.rampStartWatts || null,
       isSprint: !!b.isSprint, isFree: !!b.isFree, isVo2: !!b.isVo2, isMainRep: !!b.isMainRep,
       isRest: !!b.restFor || /^(?:spin easy|recovery|set recovery)\b/i.test(b.description || ''),
-      section: b.section || '', setNo: set ? Number(set[1]) : null
+      section: b.section || '', setNo: set ? Number(set[1]) : null, setId: b.setId === undefined ? null : b.setId
     };
   }
 
@@ -5547,17 +5548,26 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
     return b.isVo2 || b.isMainRep || (r !== null && r >= 7);
   }
 
-  // Pure: efforts grouped into sets, by "Set 2/3" in their names, else by workout section
-  function groupIntoSets(laps) {
-    const keys = [];
-    const sets = [];
-    for (const lap of laps) {
-      const key = lap.block.setNo ? `n${lap.block.setNo}` : `s${lap.block.section}`;
-      let i = keys.indexOf(key);
-      if (i < 0) { i = keys.length; keys.push(key); sets.push([]); }
-      sets[i].push(lap);
-    }
-    return sets;
+  // Pure: which set an interval belongs to: "Set 2/3" in its name, else the line that wrote it
+  // ("Set 1: 4 x 30 s" and "Set 2: ..." on their own lines), else its workout section
+  function setKeyOf(b) {
+    if (b.setNo) return `n${b.setNo}`;
+    if (b.setId !== null && b.setId !== undefined) return `g${b.setId}`;
+    return `s${b.section}`;
+  }
+
+  // Pure: the planned sets of efforts (kind 'sprint' or 'effort'), each with the laps ridden in it.
+  // The plan sets how many sets there are, so a ride ended early still asks about each set.
+  // Openers in the warm-up or cool-down don't count when the main part has efforts of that kind.
+  function effortSets(blocks, laps, kind) {
+    const planned = (blocks || []).filter((b) => !b.isFree).map((b) => ({ block: lapBlockInfo(b), timerSec: b.duration }));
+    let pool = planned.filter((l) => isEffortLap(l, kind));
+    const main = pool.filter((l) => l.block.section !== 'WARM-UP' && l.block.section !== 'COOL-DOWN');
+    if (main.length) pool = main;
+    const keys = [...new Set(pool.map((l) => setKeyOf(l.block)))];
+    const ridden = laps.filter((l) => isEffortLap(l, kind));
+    if (!keys.length) return ridden.length ? [ridden] : []; // no plan (or an old ride): all efforts as one set
+    return keys.map((k) => ridden.filter((l) => setKeyOf(l.block) === k));
   }
 
   // Pure: averages and peaks over laps, weighted by the seconds ridden (null when nothing was recorded)
@@ -5630,18 +5640,18 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
     return `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')} min`;
   }
 
-  // Pure: everything the survey can show from the ride itself
-  function surveyFacts(laps, records, riseIdx) {
+  // Pure: everything the survey can show from the ride itself (blocks: the planned workout)
+  function surveyFacts(laps, records, riseIdx, blocks) {
     const fadeOf = (lap) => (lap.firstRec >= 0 ? sprintFaded(records.slice(lap.firstRec, lap.firstRec + lap.timerSec).map((r) => r.power)) : false);
-    const sprintSets = groupIntoSets(laps.filter((l) => isEffortLap(l, 'sprint'))).map((set) => ({
+    const sprintSets = effortSets(blocks, laps, 'sprint').map((set) => ({
       stats: lapStats(set),
       sprints: set.map((l, k) => ({ n: k + 1, faded: fadeOf(l) }))
     }));
-    const effortLaps = laps.filter((l) => isEffortLap(l, 'effort'));
-    const lengths = [...new Set(effortLaps.map((l) => l.block.plannedSec).filter(Boolean))];
+    const efforts = effortSets(blocks, laps, 'effort');
+    const lengths = [...new Set(efforts.flat().map((l) => l.block.plannedSec).filter(Boolean))];
     return {
       sprintSets,
-      effortSets: groupIntoSets(effortLaps).map((set) => ({ stats: lapStats(set) })),
+      effortSets: efforts.map((set) => ({ stats: lapStats(set) })),
       effortLabel: lengths.length === 1 ? effortLength(lengths[0]) : '',
       ride: recordStats(records),
       rises: (riseIdx || []).map((i) => riseFacts(records, i)).filter(Boolean)

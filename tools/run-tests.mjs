@@ -603,7 +603,16 @@ check('RPE text: a range inside one feel gives it once', app.rpeDescription('6-7
     }
   }
   app.finalizeCurrentLap(t);
-  const facts = app.surveyFacts(state.laps, state.records, []);
+  const facts = app.surveyFacts(state.laps, state.records, [], state.parsedBlocks);
+  const early = app.surveyFacts(state.laps.slice(0, 2), state.records, [], state.parsedBlocks);
+  check('Survey facts: a ride ended in set 1 still has both planned sets', [early.sprintSets.length, early.sprintSets[1].sprints.length], [2, 0]);
+  const early2 = app.defaultSurveyAnswers('SIT', early, null);
+  early2.rpe = [8, 9];
+  check('Survey facts: the unridden set has RPE but no numbers', app.buildSurveyText(early2, early).split('\n').slice(1, 3), ['Felt: RPE 8 (set 1) / RPE 9 (set 2)', 'Power: 900 W avg, 900 W peak (set 1)']);
+  const plan = (text) => app.surveyFacts([], [], [], app.buildBlocksFromText(text, 300));
+  check('Survey facts: sets written on their own lines count as sets', plan('MAIN SET\nSet 1: 4 x 30 s all-out, 4 min easy between\n10 min easy\nSet 2: 4 x 30 s all-out, 4 min easy between').sprintSets.length, 2);
+  check('Survey facts: "2 x (5 x 40 s / 20 s)" is two sets of efforts', plan('MAIN SET\n2 x (5 x 40 s RPE 9 / 20 s easy), 5 min easy between sets').effortSets.length, 2);
+  check('Survey facts: warm-up openers are not a set', plan('WARM-UP\n2 min including 3 x 6-second sprints (one every 30 seconds)\nMAIN SET\n2 sets of 4 x 30 sec sprint, 4 min easy between, 10 min between sets').sprintSets.length, 2);
   check('Survey facts: sprints grouped into 2 sets of 3', facts.sprintSets.map((s) => s.sprints.length), [3, 3]);
   check('Survey facts: only the fading sprint is pre-marked', facts.sprintSets.map((s) => s.sprints.map((x) => x.faded)), [[false, false, false], [false, false, true]]);
   check('Survey facts: set 1 power, HR and cadence over the sprints only', facts.sprintSets[0].stats, { power: { avg: 900, max: 900 }, hr: { avg: 160, max: 160 }, cad: { avg: 120, max: 120 } });
