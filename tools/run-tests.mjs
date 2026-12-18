@@ -608,7 +608,7 @@ check('RPE text: a range inside one feel gives it once', app.rpeDescription('6-7
   check('Survey facts: a ride ended in set 1 still has both planned sets', [early.sprintSets.length, early.sprintSets[1].sprints.length], [2, 0]);
   const early2 = app.defaultSurveyAnswers('SIT', early, null);
   early2.rpe = [8, 9];
-  check('Survey facts: the unridden set has RPE but no numbers', app.buildSurveyText(early2, early).split('\n').slice(1, 3), ['RPE set 1: 8 / RPE set 2: 9', 'Power: 900 W avg, 900 W peak (set 1)']);
+  check('Survey facts: the unridden set has RPE but no numbers', app.buildSurveyText(early2, early).split('\n').slice(1, 3), ['RPE: 8 (set 1) / 9 (set 2)', 'Power: 900 W avg, 900 W peak (set 1)']);
   const plan = (text) => app.surveyFacts([], [], [], app.buildBlocksFromText(text, 300));
   check('Survey facts: sets written on their own lines count as sets', plan('MAIN SET\nSet 1: 4 x 30 s all-out, 4 min easy between\n10 min easy\nSet 2: 4 x 30 s all-out, 4 min easy between').sprintSets.length, 2);
   check('Survey facts: "2 x (5 x 40 s / 20 s)" is two sets of efforts', plan('MAIN SET\n2 x (5 x 40 s RPE 9 / 20 s easy), 5 min easy between sets').effortSets.length, 2);
@@ -626,8 +626,8 @@ check('RPE text: a range inside one feel gives it once', app.rpeDescription('6-7
   Object.assign(a, { rpe: [9, null], fuel: 90, next: '  longer warm-up ' });
   a.data.hr = false; a.data.cad = false; a.faded = {};
   check('Survey SIT: answers in, switched-off and unanswered parts left out', app.buildSurveyText(a, facts).split('\n'), [
-    'SIT', 'RPE set 1: 9', 'Fuel: 90 g carbohydrate',
-    `Power: 900 W avg, 900 W peak (set 1) / ${facts.sprintSets[1].stats.power.avg} W avg, 900 W peak (set 2)`, 'Next time: longer warm-up']);
+    'SIT', 'RPE: 9 (set 1)',
+    `Power: 900 W avg, 900 W peak (set 1) / ${facts.sprintSets[1].stats.power.avg} W avg, 900 W peak (set 2)`, 'Fuel: 90 g carbohydrate', 'Next time: longer warm-up']);
 
   // RPE rises: 30 s before, bpm at the press, 1-5 min after, settled from heart rate
   const recs = Array.from({ length: 700 }, (_, k) => ({ power: k < 400 ? 200 : 180, hr: k < 460 ? 140 + Math.floor(k / 100) : 150, cadence: 90 }));
@@ -639,8 +639,8 @@ check('RPE text: a range inside one feel gives it once', app.rpeDescription('6-7
   const lit = app.defaultSurveyAnswers('LIT', litFacts, null);
   Object.assign(lit, { rpe: [3], talk: 'yes', fuel: 130 });
   check('Survey LIT: every RPE rise has its own line, missing parts left out', app.buildSurveyText(lit, litFacts).split('\n'), [
-    'LIT', 'RPE: 3 / talk test: yes', 'Fuel: 130 g carbohydrate',
-    'RPE rise: at 7 min / 200 W / 143 bpm / eased to 180 W / settled yes', 'RPE rise: at 9 min / 190 W']);
+    'LIT', 'RPE: 3 / talk test: yes',
+    'RPE rise: at 7 min / 200 W / 143 bpm / eased to 180 W / settled yes', 'RPE rise: at 9 min / 190 W', 'Fuel: 130 g carbohydrate']);
   lit.removed[0] = true; lit.rpe = []; lit.talk = 'no';
   check('Survey LIT: a removed rise is left out, talk test alone', app.buildSurveyText(lit, litFacts).split('\n').slice(1, 2), ['Talk test: no']);
 
@@ -648,7 +648,7 @@ check('RPE text: a range inside one feel gives it once', app.rpeDescription('6-7
   const hit = app.defaultSurveyAnswers('HIT', hitFacts, null);
   hit.rpe = [8, 9];
   check('Survey HIT: RPE, effort power, HR and cadence per set', app.buildSurveyText(hit, hitFacts).split('\n'), [
-    'HIT', 'RPE set 1: 8 / RPE set 2: 9', 'Average power, 40 s efforts: 345 W (set 1) / 338 W (set 2)',
+    'HIT', 'RPE: 8 (set 1) / 9 (set 2)', 'Average power, 40 s efforts: 345 W (set 1) / 338 W (set 2)',
     'Heart rate: 162 bpm avg (set 1) / 166 bpm avg (set 2)', 'Cadence: 96 rpm (set 1) / 93 rpm (set 2)']);
 
   const rideFacts = { ...hitFacts, ride: { power: { avg: 212, max: 486 }, hr: { avg: 141, max: 166 }, cad: null } };
@@ -657,7 +657,7 @@ check('RPE text: a range inside one feel gives it once', app.rpeDescription('6-7
   Object.assign(other, { rpe: [6, 7], next: 'shorter recoveries' });
   Object.assign(other.ticks, { power: true, hr: true, cad: true, fuel: true });
   check('Survey unspecified: only ticked parts, whole-ride numbers', app.buildSurveyText(other, rideFacts).split('\n'), [
-    'Ride', 'RPE set 1: 6 / RPE set 2: 7', 'Power: 212 W avg, 486 W peak', 'Heart rate: 141 bpm avg, 166 bpm max', 'Next time: shorter recoveries']);
+    'Ride', 'RPE: 6 (set 1) / 7 (set 2)', 'Power: 212 W avg, 486 W peak', 'Heart rate: 141 bpm avg, 166 bpm max', 'Next time: shorter recoveries']);
   const kept = app.defaultSurveyAnswers(null, rideFacts, { felt: true, hr: true });
   check('Survey unspecified: remembered ticks are used', Object.keys(kept.ticks).filter((k) => kept.ticks[k]), ['felt', 'hr']);
 
