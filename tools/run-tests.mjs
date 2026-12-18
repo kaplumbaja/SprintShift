@@ -15,7 +15,7 @@ const scripts = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => m
 let appJs = scripts[scripts.length - 1];
 const HOOK = '  if (document.readyState';
 if (!appJs.includes(HOOK)) throw new Error('Could not find the init hook in sprintshift.html');
-appJs = appJs.replace(HOOK, `  globalThis.__app = { state, jumpToBlock, shiftGear, currentTargetRpe, rpeDescription, getRideClockSec, getRideTotalSec, pausedSecondTick, updateCurveCache, getGraphScale, sameLoadGear, rampWattsAt, getActiveErgBlock, rpeNumberColor, toggleSprintMode, resumeErg, toggleErg, workoutSecondTick, getPlanRemainingSec, handleClickButtons, buildBlocksFromText, recordTelemetryTick, finalizeCurrentLap, buildFitBinary, upsertWorkout, workoutFileName, workoutNameFromFile, buildWorkoutBackup, parseWorkoutBackup, mergeWorkoutBackup, stravaActivityTitle, rampZoneSlices, guessWorkoutType, surveyFacts, defaultSurveyAnswers, buildSurveyText, sprintFaded, riseFacts, effortLength, logRpeRise, stravaDescription, stravaAuthorizeUrl, parseStravaCallback, stravaScopeOk, stravaDuplicateId, validStravaAppDetails, stravaRideUploaded };\n${HOOK}`);
+appJs = appJs.replace(HOOK, `  globalThis.__app = { state, applyCadence, toggleWorkoutTimer, jumpToBlock, shiftGear, currentTargetRpe, rpeDescription, getRideClockSec, getRideTotalSec, pausedSecondTick, updateCurveCache, getGraphScale, sameLoadGear, rampWattsAt, getActiveErgBlock, rpeNumberColor, toggleSprintMode, resumeErg, toggleErg, workoutSecondTick, getPlanRemainingSec, handleClickButtons, buildBlocksFromText, recordTelemetryTick, finalizeCurrentLap, buildFitBinary, upsertWorkout, workoutFileName, workoutNameFromFile, buildWorkoutBackup, parseWorkoutBackup, mergeWorkoutBackup, stravaActivityTitle, rampZoneSlices, guessWorkoutType, surveyFacts, defaultSurveyAnswers, buildSurveyText, sprintFaded, riseFacts, effortLength, logRpeRise, stravaDescription, stravaAuthorizeUrl, parseStravaCallback, stravaScopeOk, stravaDuplicateId, validStravaAppDetails, stravaRideUploaded };\n${HOOK}`);
 
 // --- Sandbox with a tiny DOM stub (every getElementById returns null; the app is null-safe) ---
 let nowMs = 1000;
@@ -572,6 +572,22 @@ check('RPE text: a range inside one feel gives it once', app.rpeDescription('6-7
   startRide(); tick(120);
   check('Ride end: finish ends the ride at the plan end', [state.workoutFinished, state.records.length, state.parsedBlocks.length], [true, 120, 2]);
   state.workoutRunning = false; state.workoutFinished = false; state.parsedBlocks = [];
+}
+
+// --- Pedal to start: 3 s of pedalling starts a loaded workout that hasn't started yet ---
+{
+  state.parsedBlocks = app.buildBlocksFromText('1 min easy\n1 min tempo', 300);
+  Object.assign(state, { workoutRunning: false, pauseRecording: false, workoutFinished: false, recordingStartTime: null, records: [], laps: [], currentLapRecords: [], stops: [] });
+  app.jumpToBlock(0);
+  const pedal = (rpm, dt) => { nowMs += dt; app.applyCadence(rpm); };
+  pedal(85, 0); pedal(85, 1000); pedal(0, 1000); pedal(85, 1000); pedal(85, 1000); pedal(85, 1000);
+  check('Pedal start: a pause in pedalling restarts the 3 s count', state.workoutRunning, false);
+  pedal(85, 1000);
+  check('Pedal start: 3 s of pedalling starts the workout', state.workoutRunning, true);
+  app.toggleWorkoutTimer(); // pause
+  pedal(85, 1000); pedal(85, 2000); pedal(85, 2000);
+  check('Pedal start: a paused ride does not restart by pedalling', state.workoutRunning, false);
+  Object.assign(state, { workoutRunning: false, pauseRecording: false, recordingStartTime: null, parsedBlocks: [] });
 }
 
 // --- Post-ride survey: workout type, numbers from the ride, Strava text ---
