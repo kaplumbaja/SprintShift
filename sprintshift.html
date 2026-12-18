@@ -5837,30 +5837,44 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
     const sit = type === 'SIT';
     const sets = sit ? facts.sprintSets : facts.effortSets;
     const n = Math.max(on('felt') ? surveySetCount(type, facts) : 0, sets.length);
-    const rows = [];
+    const cells = []; // per set: [key, text] in a fixed order
     let shown = false; // any numbers from the ride in the set lines
     for (let i = 0; i < n; i++) {
       const st = sets[i] ? sets[i].stats : {};
-      const parts = [];
-      if (on('felt') && a.rpe[i]) parts.push(`RPE ${a.rpe[i]}`);
+      const row = [];
+      if (n > 1) row.push(['set', `Set ${i + 1}:`]);
+      if (on('felt') && a.rpe[i]) row.push(['rpe', `RPE ${a.rpe[i]}`]);
       const nums = [];
       if (sit) {
-        if (on('power') && st.power) nums.push(withTop(st.power.avg, st.power.max, 'W'));
-        if (on('hr') && st.hr) nums.push(withTop(st.hr.avg, st.hr.max, 'bpm'));
-        if (on('cad') && st.cad) nums.push(withTop(st.cad.avg, st.cad.max, 'rpm'));
+        if (on('power') && st.power) nums.push(['power', withTop(st.power.avg, st.power.max, 'W')]);
+        if (on('hr') && st.hr) nums.push(['hr', withTop(st.hr.avg, st.hr.max, 'bpm')]);
+        if (on('cad') && st.cad) nums.push(['cad', withTop(st.cad.avg, st.cad.max, 'rpm')]);
       } else {
-        if (on('effort') && st.power) nums.push(`${st.power.avg} W`);
-        if (type === 'HIT' && on('hr') && st.hr) nums.push(`${st.hr.avg} bpm`);
-        if (type === 'HIT' && on('cad') && st.cad) nums.push(`${st.cad.avg} rpm`);
+        if (on('effort') && st.power) nums.push(['power', `${st.power.avg} W`]);
+        if (type === 'HIT' && on('hr') && st.hr) nums.push(['hr', `${st.hr.avg} bpm`]);
+        if (type === 'HIT' && on('cad') && st.cad) nums.push(['cad', `${st.cad.avg} rpm`]);
       }
       if (nums.length) shown = true;
-      parts.push(...nums);
+      row.push(...nums);
       if (sit && on('faded') && sets[i]) {
         const f = sets[i].sprints.filter((sp) => a.faded[`${i + 1}-${sp.n}`]).map((sp) => `#${sp.n}`);
-        if (f.length) parts.push(`${f.join(', ')} faded`);
+        if (f.length) row.push(['faded', `${f.join(', ')} faded`]);
       }
-      if (parts.length) rows.push(n > 1 ? `Set ${i + 1}: ${parts.join(' · ')}` : parts.join(' · '));
+      if (row.length > (n > 1 ? 1 : 0)) cells.push(row);
     }
+    // Strava shows plain text: a shorter number (RPE 9 next to RPE 10, 936 W next to 1080 W) gets
+    // figure spaces (as wide as a digit) in front, so the values of the sets stay under each other
+    const widths = {};
+    const numsOf = (t) => t.match(/\d+/g) || [];
+    cells.forEach((row) => row.forEach(([k, t]) => {
+      if (k === 'faded') return;
+      widths[k] = numsOf(t).map((d, j) => Math.max(d.length, (widths[k] || [])[j] || 0));
+    }));
+    const rows = cells.map((row) => row.map(([k, t]) => {
+      if (k === 'faded' || !widths[k]) return t;
+      let j = 0;
+      return t.replace(/\d+/g, (d) => d.padStart(widths[k][j++] || d.length, '\u2007'));
+    })).map((row) => (n > 1 ? `${row[0]} ${row.slice(1).join(' · ')}` : row.join(' · ')));
     // The header says what the set numbers are
     if (shown) lines[0] += sit ? ' · sprint average (peak)' : facts.effortLabel ? ` · ${facts.effortLabel} efforts` : ' · effort average';
     lines.push(...rows);

@@ -720,6 +720,12 @@ check('RPE text: a range inside one feel gives it once', app.rpeDescription('6-7
   Object.assign(one, { rpe: [9], fuel: 60, next: 'go 10 W up' });
   check('Survey HIT: one set has no "Set 1:" label; carbs come right before Next', app.buildSurveyText(one, { ...hitFacts, effortSets: hitFacts.effortSets.slice(0, 1) }).split('\n'), [
     'HIT · 40 s efforts', 'RPE 9 · 345 W · 162 bpm · 96 rpm', 'Carbs: 60 g', 'Next: go 10 W up']);
+  const padFacts = { ...hitFacts, sprintSets: [{ stats: { power: { avg: 936, max: 1080 }, hr: { avg: 160, max: 169 }, cad: { avg: 106, max: 115 } }, sprints: [] }, { stats: { power: { avg: 1007, max: 1051 }, hr: { avg: 99, max: 169 }, cad: { avg: 96, max: 105 } }, sprints: [] }] };
+  const pad = app.defaultSurveyAnswers('SIT', padFacts, null);
+  pad.rpe = [9, 10];
+  check('Survey: shorter numbers get figure spaces so the sets line up', app.buildSurveyText(pad, padFacts).split('\n').slice(1), [
+    'Set 1: RPE \u20079 · \u2007936 W (1080) · 160 bpm (169) · 106 rpm (115)',
+    'Set 2: RPE 10 · 1007 W (1051) · \u200799 bpm (169) · \u200796 rpm (105)']);
   const kept = app.defaultSurveyAnswers(null, rideFacts, { felt: true, hr: true });
   check('Survey unspecified: remembered ticks are used', Object.keys(kept.ticks).filter((k) => kept.ticks[k]), ['felt', 'hr']);
 
