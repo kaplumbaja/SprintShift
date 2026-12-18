@@ -145,7 +145,7 @@
     .sv-input::placeholder { color: #475569; }
     .sv-input:focus, .sv-text:focus { outline: none; border-color: #3b82f6; }
     .sv-text-head { display: flex; justify-content: space-between; align-items: baseline; gap: 1rem; margin-top: 0.9rem; }
-    .sv-text { display: block; width: 100%; margin-top: 0.35rem; background: #fff; color: #0f172a; border: 1px solid #334155; border-radius: 0.7rem; padding: 0.6rem 0.8rem; font: 500 0.9rem/1.55 ui-sans-serif, system-ui, sans-serif; resize: none; overflow: hidden; }
+    .sv-text { display: block; width: 100%; margin-top: 0.35rem; background: #fff; color: #0f172a; border: 1px solid #334155; border-radius: 0.7rem; padding: 0.6rem 0.8rem; font: 500 0.9rem/1.55 ui-sans-serif, system-ui, sans-serif; font-variant-numeric: tabular-nums; resize: none; overflow: hidden; } /* tabular digits: as wide as a figure space, so the set lines line up */
     .sv-link { color: #38bdf8; background: none; border: 0; font-size: 0.8rem; text-decoration: underline; cursor: pointer; padding: 0; }
     .sv-actions { display: flex; justify-content: flex-end; gap: 0.6rem; margin-top: 1rem; }
     /* Jump popup: move the target by seconds before OK */
@@ -1559,6 +1559,8 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
   const PEDAL_START_SEC = 3;
   let pedalSinceMs = 0;
   let pedalResumeArmed = false;
+  // Only a pause pressed in this ride can be ended by pedalling: a restored ride waits for Resume
+  let pedalResumeAllowed = false;
   function maybePedalStart(cadence) {
     // Not while a dialog or the unfinished-ride banner waits for an answer
     const dlg = byId('confirmDialog');
@@ -1567,7 +1569,7 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
       && !(dlg && dlg.open) && !(banner && !banner.classList.contains('hidden'));
     const paused = idle && !!state.recordingStartTime;
     if (paused && !(cadence > 0)) pedalResumeArmed = true;
-    const waiting = idle && (!state.recordingStartTime || pedalResumeArmed);
+    const waiting = idle && (!state.recordingStartTime || (pedalResumeAllowed && pedalResumeArmed));
     if (!waiting || !(cadence > 0)) { pedalSinceMs = 0; return; }
     const now = performance.now();
     if (!pedalSinceMs) { pedalSinceMs = now; return; }
@@ -4600,6 +4602,7 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
       updateGearUI();
       setStartButton('resume');
       pedalResumeArmed = false; // pedalling resumes only after you have stopped once
+      pedalResumeAllowed = true;
       saveSession();
       renderStrava();
       log('Workout paused.');
@@ -4613,6 +4616,7 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
     }
 
     state.workoutRunning = true;
+    pedalResumeAllowed = false;
     state.pauseRecording = false;
     state.pauseSec = 0;
     state.stoppedNow = false; // the break recorded while paused ends here
@@ -4747,7 +4751,8 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
         savedRecoveryGear: state.inSprintMode ? state.savedRecoveryGear : state.gear,
         exported: state.exportedSinceLastChange,
         stravaActivityId: state.stravaActivityId,
-        stravaUploadedCount: state.stravaUploadedCount
+        stravaUploadedCount: state.stravaUploadedCount,
+        finished: !!state.workoutFinished
       };
       localStorage.setItem(SESSION_KEY, JSON.stringify(data));
       autosaveWarned = false;
@@ -4834,9 +4839,14 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
     }
     state.gear = data.savedRecoveryGear || data.gear || state.gear;
     state.savedRecoveryGear = state.gear;
+    // A restored ride never runs on by itself: a finished one stays finished, an unfinished one waits for Resume
+    state.workoutRunning = false;
+    state.workoutFinished = !!data.finished;
+    pedalResumeAllowed = false;
+    pedalResumeArmed = false;
 
     updateRecBadge();
-    setStartButton('resume');
+    setStartButton(state.workoutFinished ? 'start' : 'resume');
     updateGearUI();
     renderPowerGraph();
     renderTimeline();

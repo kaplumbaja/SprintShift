@@ -15,7 +15,7 @@ const scripts = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => m
 let appJs = scripts[scripts.length - 1];
 const HOOK = '  if (document.readyState';
 if (!appJs.includes(HOOK)) throw new Error('Could not find the init hook in sprintshift.html');
-appJs = appJs.replace(HOOK, `  globalThis.__app = { state, guardLowMacroGears, applyCadence, toggleWorkoutTimer, jumpToBlock, shiftGear, currentTargetRpe, rpeDescription, getRideClockSec, getRideTotalSec, pausedSecondTick, updateCurveCache, getGraphScale, sameLoadGear, rampWattsAt, getActiveErgBlock, rpeNumberColor, toggleSprintMode, resumeErg, toggleErg, workoutSecondTick, getPlanRemainingSec, handleClickButtons, buildBlocksFromText, recordTelemetryTick, virtualSteadySpeedMps, nextVirtualSpeedMps, finalizeCurrentLap, buildFitBinary, upsertWorkout, workoutFileName, workoutNameFromFile, buildWorkoutBackup, parseWorkoutBackup, mergeWorkoutBackup, stravaActivityTitle, rampZoneSlices, guessWorkoutType, surveyFacts, defaultSurveyAnswers, buildSurveyText, sprintFaded, riseFacts, effortLength, logRpeRise, stravaDescription, stravaAuthorizeUrl, parseStravaCallback, stravaScopeOk, stravaDuplicateId, validStravaAppDetails, stravaRideUploaded };\n${HOOK}`);
+appJs = appJs.replace(HOOK, `  globalThis.__app = { state, guardLowMacroGears, applyCadence, toggleWorkoutTimer, restoreSession, jumpToBlock, shiftGear, currentTargetRpe, rpeDescription, getRideClockSec, getRideTotalSec, pausedSecondTick, updateCurveCache, getGraphScale, sameLoadGear, rampWattsAt, getActiveErgBlock, rpeNumberColor, toggleSprintMode, resumeErg, toggleErg, workoutSecondTick, getPlanRemainingSec, handleClickButtons, buildBlocksFromText, recordTelemetryTick, virtualSteadySpeedMps, nextVirtualSpeedMps, finalizeCurrentLap, buildFitBinary, upsertWorkout, workoutFileName, workoutNameFromFile, buildWorkoutBackup, parseWorkoutBackup, mergeWorkoutBackup, stravaActivityTitle, rampZoneSlices, guessWorkoutType, surveyFacts, defaultSurveyAnswers, buildSurveyText, sprintFaded, riseFacts, effortLength, logRpeRise, stravaDescription, stravaAuthorizeUrl, parseStravaCallback, stravaScopeOk, stravaDuplicateId, validStravaAppDetails, stravaRideUploaded };\n${HOOK}`);
 
 // --- Sandbox with a tiny DOM stub (every getElementById returns null; the app is null-safe) ---
 let nowMs = 1000;
@@ -25,7 +25,7 @@ const sandbox = {
   document: { readyState: 'loading', addEventListener() {}, getElementById: () => null, visibilityState: 'visible', body: { classList: { contains: () => false } } },
   navigator: {},
   performance: { now: () => nowMs },
-  localStorage: { getItem: () => null, setItem() {}, removeItem() {} },
+  localStorage: { store: {}, getItem(k) { return k in this.store ? this.store[k] : null; }, setItem(k, v) { this.store[k] = String(v); }, removeItem(k) { delete this.store[k]; } },
   confirm: () => confirmAnswer,
   setTimeout, clearTimeout, setInterval, clearInterval, URLSearchParams, TextEncoder, DataView, ArrayBuffer, Uint8Array, Math, Date, JSON
 };
@@ -632,6 +632,18 @@ check('RPE text: a range inside one feel gives it once', app.rpeDescription('6-7
   check('Pedal start: a pause while still pedalling stays paused', state.workoutRunning, false);
   pedal(0, 1000); pedal(85, 1000); pedal(85, 1000); pedal(85, 1000); pedal(85, 1000);
   check('Pedal start: stopped, then 3 s of pedalling resumes a paused ride', state.workoutRunning, true);
+  // A restored ride never runs on by pedalling; a finished one stays finished
+  const saved = (finished) => JSON.stringify({ savedAt: 1, recordingStartTime: 1, records: [{ timestampMs: 1, power: 100 }], currentBlockIndex: 1, blockElapsed: 10, blockTimeLeft: 50, coachText: 'MAIN SET\n5 min RPE 3\n5 min RPE 4', finished });
+  for (const finished of [false, true]) {
+    app.toggleWorkoutTimer(); // pause the running ride first
+    sandbox.localStorage.setItem('sprintshift.session.v1', saved(finished));
+    app.restoreSession();
+    pedal(0, 1000); pedal(85, 1000); pedal(85, 1000); pedal(85, 1000); pedal(85, 1000); pedal(85, 1000);
+    check(`Pedal start: pedalling does not run a restored ${finished ? 'finished' : 'unfinished'} ride`, [state.workoutRunning, state.workoutFinished], [false, finished]);
+    state.workoutRunning = true;
+  }
+  state.workoutRunning = false; state.workoutFinished = false; state.records = [];
+  sandbox.localStorage.removeItem('sprintshift.session.v1');
   Object.assign(state, { workoutRunning: false, pauseRecording: false, recordingStartTime: null, parsedBlocks: [] });
 }
 
