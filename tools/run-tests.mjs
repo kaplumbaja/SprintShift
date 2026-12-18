@@ -15,14 +15,15 @@ const scripts = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => m
 let appJs = scripts[scripts.length - 1];
 const HOOK = '  if (document.readyState';
 if (!appJs.includes(HOOK)) throw new Error('Could not find the init hook in sprintshift.html');
-appJs = appJs.replace(HOOK, `  globalThis.__app = { state, guardLowMacroGears, applyCadence, toggleWorkoutTimer, restoreSession, jumpToBlock, shiftGear, currentTargetRpe, rpeDescription, getRideClockSec, getRideTotalSec, pausedSecondTick, updateCurveCache, getGraphScale, sameLoadGear, rampWattsAt, getActiveErgBlock, rpeNumberColor, toggleSprintMode, resumeErg, toggleErg, workoutSecondTick, getPlanRemainingSec, handleClickButtons, buildBlocksFromText, recordTelemetryTick, virtualSteadySpeedMps, nextVirtualSpeedMps, finalizeCurrentLap, buildFitBinary, upsertWorkout, workoutFileName, workoutNameFromFile, buildWorkoutBackup, parseWorkoutBackup, mergeWorkoutBackup, stravaActivityTitle, rampZoneSlices, guessWorkoutType, surveyFacts, defaultSurveyAnswers, buildSurveyText, sprintFaded, riseFacts, effortLength, logRpeRise, stravaDescription, stravaAuthorizeUrl, parseStravaCallback, stravaScopeOk, stravaDuplicateId, validStravaAppDetails, stravaRideUploaded };\n${HOOK}`);
+appJs = appJs.replace(HOOK, `  globalThis.__app = { state, guardLowMacroGears, applyCadence, toggleWorkoutTimer, restoreSession, applyJump, jumpToBlock, shiftGear, currentTargetRpe, rpeDescription, getRideClockSec, getRideTotalSec, pausedSecondTick, updateCurveCache, getGraphScale, sameLoadGear, rampWattsAt, getActiveErgBlock, rpeNumberColor, toggleSprintMode, resumeErg, toggleErg, workoutSecondTick, getPlanRemainingSec, handleClickButtons, buildBlocksFromText, recordTelemetryTick, virtualSteadySpeedMps, nextVirtualSpeedMps, finalizeCurrentLap, buildFitBinary, upsertWorkout, workoutFileName, workoutNameFromFile, buildWorkoutBackup, parseWorkoutBackup, mergeWorkoutBackup, stravaActivityTitle, rampZoneSlices, guessWorkoutType, surveyFacts, defaultSurveyAnswers, buildSurveyText, sprintFaded, riseFacts, effortLength, logRpeRise, stravaDescription, stravaAuthorizeUrl, parseStravaCallback, stravaScopeOk, stravaDuplicateId, validStravaAppDetails, stravaRideUploaded };\n${HOOK}`);
 
 // --- Sandbox with a tiny DOM stub (every getElementById returns null; the app is null-safe) ---
 let nowMs = 1000;
+const testEls = {}; // elements a test puts in the page (none by default)
 let confirmAnswer = true; // what the stubbed popup answers (OK / Cancel)
 const sandbox = {
   console,
-  document: { readyState: 'loading', addEventListener() {}, getElementById: () => null, visibilityState: 'visible', body: { classList: { contains: () => false } } },
+  document: { readyState: 'loading', addEventListener() {}, getElementById: (id) => testEls[id] || null, visibilityState: 'visible', body: { classList: { contains: () => false } } },
   navigator: {},
   performance: { now: () => nowMs },
   localStorage: { store: {}, getItem(k) { return k in this.store ? this.store[k] : null; }, setItem(k, v) { this.store[k] = String(v); }, removeItem(k) { delete this.store[k]; } },
@@ -602,7 +603,7 @@ check('RPE text: a range inside one feel gives it once', app.rpeDescription('6-7
   Object.assign(ids, { sprintGearInput: { value: '36' }, vo2GearInput: { value: '10' } });
   app.guardLowMacroGears();
   check('Gear guard: sprint 36 stays; VO2 10 (20%) resets to 21', [ids.sprintGearInput.value, ids.vo2GearInput.value], ['36', '21']);
-  sandbox.document.getElementById = () => null;
+  sandbox.document.getElementById = (id) => testEls[id] || null;
 }
 
 // --- Ride data keeps the gear each second, "erg" in ERG, and an active sprint / VO2 macro ---
@@ -634,16 +635,24 @@ check('RPE text: a range inside one feel gives it once', app.rpeDescription('6-7
   check('Pedal start: stopped, then 3 s of pedalling resumes a paused ride', state.workoutRunning, true);
   // A restored ride never runs on by pedalling; a finished one stays finished
   const saved = (finished) => JSON.stringify({ savedAt: 1, recordingStartTime: 1, records: [{ timestampMs: 1, power: 100 }], currentBlockIndex: 1, blockElapsed: 10, blockTimeLeft: 50, coachText: 'MAIN SET\n5 min RPE 3\n5 min RPE 4', finished });
+  testEls.coachInput = { value: 'MAIN SET\n5 min RPE 3\n5 min RPE 4', classList: { add() {}, remove() {}, toggle() {} }, style: {}, dataset: {} };
   for (const finished of [false, true]) {
     app.toggleWorkoutTimer(); // pause the running ride first
     sandbox.localStorage.setItem('sprintshift.session.v1', saved(finished));
     app.restoreSession();
     pedal(0, 1000); pedal(85, 1000); pedal(85, 1000); pedal(85, 1000); pedal(85, 1000); pedal(85, 1000);
     check(`Pedal start: pedalling does not run a restored ${finished ? 'finished' : 'unfinished'} ride`, [state.workoutRunning, state.workoutFinished], [false, finished]);
+    app.applyJump({ index: 0, offset: 30 });
+    check(`Restore: a graph jump moves a restored ${finished ? 'finished' : 'unfinished'} ride but does not run it`, [state.workoutRunning, state.currentBlockIndex, state.blockElapsed], [false, 0, 30]);
     state.workoutRunning = true;
   }
+  app.toggleWorkoutTimer(); // pause
+  sandbox.localStorage.setItem('sprintshift.session.v1', JSON.stringify({ ...JSON.parse(saved(undefined)), blockTimeLeft: 0 }));
+  app.restoreSession();
+  check('Restore: an older save at the very end of its plan comes back finished', state.workoutFinished, true);
   state.workoutRunning = false; state.workoutFinished = false; state.records = [];
   sandbox.localStorage.removeItem('sprintshift.session.v1');
+  delete testEls.coachInput;
   Object.assign(state, { workoutRunning: false, pauseRecording: false, recordingStartTime: null, parsedBlocks: [] });
 }
 

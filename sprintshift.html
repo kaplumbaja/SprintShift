@@ -1559,8 +1559,9 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
   const PEDAL_START_SEC = 3;
   let pedalSinceMs = 0;
   let pedalResumeArmed = false;
-  // Only a pause pressed in this ride can be ended by pedalling: a restored ride waits for Resume
-  let pedalResumeAllowed = false;
+  // A pause pressed in this ride: only such a pause can be ended by pedalling or a graph jump.
+  // A restored ride waits for Resume.
+  let pausedHere = false;
   function maybePedalStart(cadence) {
     // Not while a dialog or the unfinished-ride banner waits for an answer
     const dlg = byId('confirmDialog');
@@ -1569,7 +1570,7 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
       && !(dlg && dlg.open) && !(banner && !banner.classList.contains('hidden'));
     const paused = idle && !!state.recordingStartTime;
     if (paused && !(cadence > 0)) pedalResumeArmed = true;
-    const waiting = idle && (!state.recordingStartTime || (pedalResumeAllowed && pedalResumeArmed));
+    const waiting = idle && (!state.recordingStartTime || (pausedHere && pedalResumeArmed));
     if (!waiting || !(cadence > 0)) { pedalSinceMs = 0; return; }
     const now = performance.now();
     if (!pedalSinceMs) { pedalSinceMs = now; return; }
@@ -4128,6 +4129,7 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
     const b = state.parsedBlocks[target.index];
     log(`Jumped to interval ${target.index + 1}/${state.parsedBlocks.length}${target.offset ? ` at ${formatDuration(target.offset)}` : ''}: ${b.description}`);
     if (!state.records.length || state.workoutFinished) return;
+    if (!state.workoutRunning && !pausedHere) return; // restored ride: it moves, but waits for Resume
     state.jumpGraceSec = JUMP_GRACE_SEC;
     if (!state.workoutRunning) toggleWorkoutTimer();
   }
@@ -4602,7 +4604,7 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
       updateGearUI();
       setStartButton('resume');
       pedalResumeArmed = false; // pedalling resumes only after you have stopped once
-      pedalResumeAllowed = true;
+      pausedHere = true;
       saveSession();
       renderStrava();
       log('Workout paused.');
@@ -4616,7 +4618,7 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
     }
 
     state.workoutRunning = true;
-    pedalResumeAllowed = false;
+    pausedHere = false;
     state.pauseRecording = false;
     state.pauseSec = 0;
     state.stoppedNow = false; // the break recorded while paused ends here
@@ -4841,8 +4843,10 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
     state.savedRecoveryGear = state.gear;
     // A restored ride never runs on by itself: a finished one stays finished, an unfinished one waits for Resume
     state.workoutRunning = false;
-    state.workoutFinished = !!data.finished;
-    pedalResumeAllowed = false;
+    // (older saves have no "finished": a ride saved at the very end of its plan was finished)
+    const last = state.parsedBlocks.length - 1;
+    state.workoutFinished = !!data.finished || (last >= 0 && idx === last && !state.parsedBlocks[last].isFree && state.blockTimeLeft <= 0);
+    pausedHere = false;
     pedalResumeArmed = false;
 
     updateRecBadge();
