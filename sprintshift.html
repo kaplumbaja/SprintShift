@@ -545,6 +545,10 @@
           <input type="number" id="sprintGearInput" value="35" min="1" max="150" step="1" class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white font-bold text-sm focus:outline-none focus:border-blue-500" />
         </div>
         <div>
+          <label for="vo2GearInput" class="block text-xs font-bold uppercase tracking-wider text-slate-400 mb-1.5">VO2 Gear Target</label>
+          <input type="number" id="vo2GearInput" value="24" min="1" max="150" step="1" title="Short VO2 efforts (up to 2 min at RPE 8-9, e.g. 40/20s) start on this gear; the rest after them drops back to your recovery gear." class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white font-bold text-sm focus:outline-none focus:border-blue-500" />
+        </div>
+        <div>
           <label for="doubleJump" class="block text-xs font-bold uppercase tracking-wider text-slate-400 mb-1.5">Double-Click Jump</label>
           <input type="number" id="doubleJump" value="5" min="2" max="25" step="1" class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white font-bold text-sm focus:outline-none focus:border-blue-500" />
         </div>
@@ -560,7 +564,7 @@
       <div class="flex flex-wrap items-center gap-x-6 gap-y-2 pt-1 text-sm text-slate-300">
         <label class="flex items-center gap-2 cursor-pointer">
           <input type="checkbox" id="autoSprintToggle" checked class="w-4 h-4 accent-rose-500 cursor-pointer" />
-          Auto sprint gear on sprint blocks
+          Auto sprint / VO2 gear on sprints and short VO2 efforts
         </label>
         <label class="flex items-center gap-2 cursor-pointer">
           <input type="checkbox" id="autoRampToggle" checked class="w-4 h-4 accent-amber-500 cursor-pointer" />
@@ -702,6 +706,7 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
     savedRecoveryGear: 8,
     sprintGear: 35,
     inSprintMode: false,
+    macroKind: 'sprint',            // which macro gear is on while inSprintMode: 'sprint' (all out) or 'vo2'
 
     // Bluetooth
     trainerDevice: null,
@@ -881,6 +886,8 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
       sprintInput.value = String(g);
       state.sprintGear = g;
     }
+    const vo2Input = byId('vo2GearInput');
+    if (vo2Input) vo2Input.value = String(sameLoadGear(parseInt(vo2Input.value, 10) || 24, from, to));
     state.gear = sameLoadGear(state.gear, from, to);
     state.savedRecoveryGear = sameLoadGear(state.savedRecoveryGear || state.gear, from, to);
   }
@@ -928,7 +935,8 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
     show('geoBaseWrap', geo);
     const maxG = maxEffectiveGear();
     const sprintGear = parseInt((byId('sprintGearInput') || {}).value, 10) || state.sprintGear;
-    setText('gearPreview', `Gear 8 = ${loadForGear(8).toFixed(1)}% · Sprint gear ${sprintGear} = ${Math.min(100, loadForGear(sprintGear)).toFixed(1)}% · Max reached at gear ${maxG || '–'}`);
+    const vo2Gear = configuredVo2Gear();
+    setText('gearPreview', `Gear 8 = ${loadForGear(8).toFixed(1)}% · VO2 gear ${vo2Gear} = ${Math.min(100, loadForGear(vo2Gear)).toFixed(1)}% · Sprint gear ${sprintGear} = ${Math.min(100, loadForGear(sprintGear)).toFixed(1)}% · Max reached at gear ${maxG || '–'}`);
   }
 
   function isToggleOn(id, fallback = true) {
@@ -986,7 +994,7 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
         cardEl.classList.remove('border-rose-500', 'ring-2', 'ring-rose-500/30', 'border-slate-800');
         cardEl.classList.add('border-indigo-500', 'ring-2', 'ring-indigo-500/30');
       } else if (state.inSprintMode) {
-        badgeEl.textContent = 'SPRINT';
+        badgeEl.textContent = state.macroKind === 'vo2' ? 'VO2' : 'SPRINT';
         badgeEl.className = 'px-2 py-0.5 rounded-full text-[11px] font-bold bg-rose-500/20 text-rose-400 border border-rose-500/40';
         cardEl.classList.remove('border-indigo-500', 'ring-indigo-500/30', 'border-slate-800');
         cardEl.classList.add('border-rose-500', 'ring-2', 'ring-rose-500/30');
@@ -1069,14 +1077,32 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
     return sprintInput ? (parseInt(sprintInput.value, 10) || 35) : 35;
   }
 
-  function setSprintState(active) {
+  // The VO2 gear from Setup: where short VO2 efforts (RPE 8-9, up to 2 min) start
+  function configuredVo2Gear() {
+    const vo2Input = byId('vo2GearInput');
+    return vo2Input ? (parseInt(vo2Input.value, 10) || 24) : 24;
+  }
+
+  // Which macro a block starts: 'sprint', 'vo2' or null (never in ERG)
+  function macroKindOf(b) {
+    if (!b || b.isErg) return null;
+    return b.isSprint ? 'sprint' : b.isVo2 ? 'vo2' : null;
+  }
+
+  // kind 'sprint' (all out, sprint gear) or 'vo2' (short VO2 effort, VO2 gear)
+  function macroGear(kind) {
+    return kind === 'vo2' ? configuredVo2Gear() : configuredSprintGear();
+  }
+
+  function setSprintState(active, kind = 'sprint') {
     if (active && !state.inSprintMode) {
       state.savedRecoveryGear = state.gear;
-      state.sprintGear = configuredSprintGear();
+      state.macroKind = kind;
+      state.sprintGear = macroGear(kind);
       state.gear = state.sprintGear;
       state.inSprintMode = true;
-      beep(1200, 0.15);
-      log(`SPRINT JUMP -> Gear ${state.gear}`);
+      beep(kind === 'vo2' ? 1000 : 1200, 0.15);
+      log(`${kind === 'vo2' ? 'VO2' : 'SPRINT'} JUMP -> Gear ${state.gear}`);
       updateGearUI();
     } else if (!active && state.inSprintMode) {
       state.gear = state.savedRecoveryGear;
@@ -1393,7 +1419,7 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
   }
 
   function isSprintingNow() {
-    if (state.inSprintMode) return true;
+    if (state.inSprintMode && state.macroKind !== 'vo2') return true;
     const block = state.parsedBlocks[state.currentBlockIndex];
     return !!(state.workoutRunning && block && block.isSprint);
   }
@@ -1691,7 +1717,7 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
 
     // Gear
     setText('rhGear', String(state.gear));
-    setText('rhGearLabel', activeErg ? 'Gear · ERG' : isErgOff() ? 'Gear · ERG off' : sprintGear ? 'Gear · sprint' : 'Gear');
+    setText('rhGearLabel', activeErg ? 'Gear · ERG' : isErgOff() ? 'Gear · ERG off' : sprintGear ? (state.macroKind === 'vo2' ? 'Gear · VO2' : 'Gear · sprint') : 'Gear');
     setText('rhLoad', activeErg ? `ERG ${ergWattsNow(activeErg)} W` : `Load ${getLoadPercent().toFixed(0)}%`);
     const gearTile = byId('rhGearTile');
     if (gearTile) {
@@ -2310,6 +2336,10 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
   const NO_SPRINT = /\b(?:without|no|not|avoid)\s+(?:a\s+|any\s+)?sprint/i;
   // "easy spin after each sprint", "rest between sprints": the text points at a sprint, it isn't one
   const SPRINT_REF = /\b(?:after|between|before|following|from|post)\s+(?:each\s+|every\s+|the\s+|a\s+|all\s+|your\s+)?sprints?\b/gi;
+  // "as hard as you can", "the hardest you can go": an all-out sprint when the effort is short (<= 60 s).
+  // "The hardest power you can repeat / sustain / hold evenly" is a VO2 effort (RPE 8-9), not a sprint.
+  const REPEATABLE_WORDS = /\b(?:repeat\w*|sustain\w*|hold\w*|maintain\w*|evenly|consistent\w*)\b/i;
+  const HARDEST_WORDS = /\bhardest\b|\bas\s+hard\s+as\s+(?:you\s+(?:can|are\s+able)|possible)\b/i;
   const RAMP_WORDS = /progressive|\bramp|gradual|\bbuild(?:ing|s)?\s+(?:up|to|from)|increas/i;
   // A written RPE -> share of FTP, on the rider's scale (same targets as the words in TEXT_RPE)
   function multForRpe(r) {
@@ -2520,7 +2550,9 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
       endRpe: lastRpe ? lastRpe.text : null,
       rampStartWatts: isRamp ? Math.round(ftp * (startMult !== null ? startMult : 0.55)) : undefined,
       rampStartWritten: startWritten || (isRamp && rpeRise),
-      rampSteps: isRamp ? parseRampSteps(d) : null
+      rampSteps: isRamp ? parseRampSteps(d) : null,
+      hardest: !isSprint && !isRamp && HARDEST_WORDS.test(sprintText) && !NO_SPRINT.test(sprintText)
+        ? { rpe: rpe ? rpe.avg : null, power: numeric, repeatable: REPEATABLE_WORDS.test(sprintText) } : null
     };
   }
 
@@ -2541,6 +2573,7 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
       if (effort.rampStartWritten) b.rampStartWritten = true;
       if (effort.rampSteps && effort.rampSteps.length) b.rampSteps = effort.rampSteps;
     }
+    if (effort.hardest) b.hardest = effort.hardest;
     return Object.assign(b, extra);
   }
 
@@ -3092,6 +3125,32 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
       });
     }
 
+    // "As hard as you can" over a short effort (<= 60 s) is an all-out sprint at RPE 10, unless an
+    // RPE below 10 is written. "The hardest power you can repeat" is VO2: RPE 8-9 at MAP if not written.
+    for (const b of blocks) {
+      const hardest = b.hardest;
+      if (!hardest) continue;
+      delete b.hardest;
+      if (hardest.repeatable || (hardest.rpe !== null && hardest.rpe < 10)) {
+        if (hardest.rpe === null) {
+          b.targetRpe = '8-9';
+          if (!hardest.power) b.targetWatts = Math.round(ftp * parserCtx.mapRatio);
+          b.zone = 'hard';
+        }
+      } else if (b.duration > 0 && b.duration <= 60 && !b.isErg) {
+        b.isSprint = true;
+        b.zone = 'sprint';
+        b.targetRpe = '10';
+        if (!hardest.power) b.targetWatts = parserCtx.sprintWatts;
+      }
+    }
+    // Short VO2 efforts (up to 2 min at RPE 8-9) get the VO2 macro: the VO2 gear, then back to recovery
+    for (const b of blocks) {
+      if (b.isSprint || b.isRamp || b.isErg || !(b.duration > 0 && b.duration <= 120)) continue;
+      const r = blockRpeValue(b);
+      if (r !== null && r >= 8 && r < 10) b.isVo2 = true;
+    }
+
     // A ramp that opens the workout is a warm-up: it starts slowly, at very easy (RPE 1, low Z1),
     // unless its start is written in watts or %
     const first = blocks[0];
@@ -3279,6 +3338,7 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
               ${modeBadge}
               ${b.isRamp ? `<span class="text-[10px] px-1.5 py-0.2 rounded bg-amber-500/20 text-amber-300 font-bold">${autoRamp && !b.isErg ? `RAMP +1/${rampStepSec(b)}s` : 'RAMP'}</span>` : ''}
               ${b.isSprint ? `<span class="text-[10px] px-1.5 py-0.2 rounded bg-rose-500/20 text-rose-300 font-bold">${autoSprint ? 'SPRINT MACRO' : 'SPRINT'}</span>` : ''}
+              ${b.isVo2 && !b.isErg ? `<span class="text-[10px] px-1.5 py-0.2 rounded bg-rose-500/20 text-rose-300 font-bold">${autoSprint ? 'VO2 MACRO' : 'VO2'}</span>` : ''}
             </div>
             <p class="text-xs font-medium text-slate-200 truncate mt-0.5">${escapeHtml(b.description)}</p>
           </div>
@@ -3837,12 +3897,14 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
     // When off, block changes never touch your gear.
     // Every sprint interval lands on the sprint gear, even when sprint mode was already on
     if (isToggleOn('autoSprintToggle')) {
-      if (block.isSprint && !block.isErg) {
-        if (state.inSprintMode && state.gear !== configuredSprintGear()) {
-          state.gear = state.sprintGear = configuredSprintGear();
-          log(`SPRINT JUMP -> Gear ${state.gear}`);
+      const kind = macroKindOf(block);
+      if (kind) {
+        if (state.inSprintMode && (state.gear !== macroGear(kind) || state.macroKind !== kind)) {
+          state.macroKind = kind;
+          state.gear = state.sprintGear = macroGear(kind);
+          log(`${kind === 'vo2' ? 'VO2' : 'SPRINT'} JUMP -> Gear ${state.gear}`);
         } else {
-          setSprintState(true);
+          setSprintState(true, kind);
         }
       } else if (state.inSprintMode) {
         setSprintState(false);
@@ -4234,8 +4296,8 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
     setStartButton('pause');
 
     const currentBlock = state.parsedBlocks[state.currentBlockIndex];
-    if (isToggleOn('autoSprintToggle') && currentBlock && currentBlock.isSprint && !currentBlock.isErg && !state.inSprintMode) {
-      setSprintState(true);
+    if (isToggleOn('autoSprintToggle') && macroKindOf(currentBlock) && !state.inSprintMode) {
+      setSprintState(true, macroKindOf(currentBlock));
     }
     updateGearUI();
     updateWakeLock();
@@ -4451,7 +4513,7 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
   // --- SETTINGS PERSISTENCE ---
   const PERSISTED_INPUTS = [
     'ftpInput', 'mapInput', 'sprintRefInput', 'gearModel', 'stepSize', 'geoStep', 'geoBase',
-    'sprintGearInput', 'doubleJump', 'controlMode', 'coachInput', 'workoutName', 'autoSprintToggle', 'autoRampToggle'
+    'sprintGearInput', 'vo2GearInput', 'doubleJump', 'controlMode', 'coachInput', 'workoutName', 'autoSprintToggle', 'autoRampToggle'
   ];
 
   function saveSettings() {
@@ -5754,7 +5816,7 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
     }
 
     // Gear model / step settings: re-send resistance and refresh the gear preview
-    for (const id of ['controlMode', 'gearModel', 'stepSize', 'geoStep', 'geoBase', 'sprintGearInput']) {
+    for (const id of ['controlMode', 'gearModel', 'stepSize', 'geoStep', 'geoBase', 'sprintGearInput', 'vo2GearInput']) {
       const el = byId(id);
       if (el) el.addEventListener(el.tagName === 'SELECT' ? 'change' : 'input', updateGearUI);
     }

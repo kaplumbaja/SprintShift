@@ -378,6 +378,35 @@ check('FIT: session totals (time, work kJ, max power)', [session.totalTimerTime,
   state.parsedBlocks = [];
 }
 
+// --- Short VO2 efforts (RPE 8-9) are not sprints: they get the VO2 macro; all out is a sprint ---
+{
+  const firstWork = (t) => app.buildBlocksFromText(t, 300).find((b) => !/Recovery/.test(b.description));
+  const sh = (t) => { const b = firstWork(t); return [b.duration, !!b.isSprint, !!b.isVo2, b.targetRpe, b.targetWatts]; };
+  const vo2Text = 'Main Session\n2 sets of 8 × 40 seconds on at the hardest power you can repeat evenly, RPE 8-9, with 20 seconds of easy spinning after each.';
+  check('VO2: 40 s at the hardest power you can repeat, RPE 8-9 is VO2, not a sprint', sh(vo2Text), [40, false, true, '8-9', 345]);
+  check('VO2: all 16 efforts get the VO2 macro, none is a sprint', [app.buildBlocksFromText(vo2Text, 300).filter((b) => b.isVo2).length, app.buildBlocksFromText(vo2Text, 300).filter((b) => b.isSprint).length], [16, 0]);
+  check('VO2: "hardest you can repeat" without an RPE is RPE 8-9 at MAP', sh('8 x 30 s at the hardest power you can repeat, 30 s easy'), [30, false, true, '8-9', 345]);
+  check('VO2: 1 min at RPE 9 gets the VO2 macro, 3 min at RPE 8-9 does not', [sh('6 x 1 min RPE 9, 1 min easy')[2], sh('5 x 3 min RPE 8-9, 3 min easy')[2]], [true, false]);
+  check('Sprint: 30 s as hard as you can is an all-out sprint', sh('6 x 30 s as hard as you can, 90 s easy'), [30, true, false, '10', 840]);
+  check('Sprint: written watts stay, RPE 10', sh('4 x 20 s at 600W, as hard as possible'), [20, true, false, '10', 600]);
+  check('Sprint: a 4 min effort is neither', sh('5 x 4 min as hard as you can, 3 min easy between').slice(1, 3), [false, false]);
+
+  // In the ride: each effort jumps to the VO2 gear, each rest drops back to the recovery gear
+  state.parsedBlocks = app.buildBlocksFromText(vo2Text, 300);
+  Object.assign(state, { workoutRunning: false, inSprintMode: false, gear: 8, savedRecoveryGear: 8 });
+  app.jumpToBlock(0);
+  const g1 = [state.gear, state.inSprintMode, state.macroKind];
+  app.shiftGear(1);
+  app.jumpToBlock(1);
+  const r1 = state.gear;
+  app.shiftGear(2);
+  app.jumpToBlock(2);
+  const g2 = state.gear;
+  app.jumpToBlock(3);
+  check('VO2 macro: effort on the VO2 gear, rest back on the recovery gear (shifts in the rest kept)', [g1, r1, g2, state.gear, state.inSprintMode], [[24, true, 'vo2'], 8, 24, 10, false]);
+  state.parsedBlocks = [];
+}
+
 // --- Wrapped lines: a line with its own duration after "between" is a new interval ---
 {
   const desc = (t) => app.buildBlocksFromText(t, 300).map((b) => `${b.duration} ${b.isRamp ? 'ramp' : ''}`.trim());
