@@ -4059,9 +4059,9 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
     svg.addEventListener('mousemove', (e) => {
       if (!tooltip) return;
       const rect = svg.getBoundingClientRect();
-      const target = rect.width && state.parsedBlocks.length
-        ? graphPositionToBlock(Math.min(1, Math.max(0, (e.clientX - rect.left) / rect.width)) * getGraphScale().totalSec)
-        : null;
+      const graphTotal = getGraphScale().totalSec;
+      const hoverSec = rect.width ? Math.min(1, Math.max(0, (e.clientX - rect.left) / rect.width)) * graphTotal : 0;
+      const target = rect.width && state.parsedBlocks.length ? graphPositionToBlock(hoverSec) : null;
       const b = target ? state.parsedBlocks[target.index] : null;
       if (!b) {
         tooltip.classList.add('hidden');
@@ -4073,9 +4073,9 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
       const wattsThere = rampWattsAt(b, target.offset);
       const pctFtp = Math.round((wattsThere / ftp) * 100);
       const st = getBlockZoneStyle(b, ftp);
-      // Position in the whole planned workout, then the interval with its length and the second within it
-      const planTotal = state.parsedBlocks.reduce((sum, blk) => sum + blk.duration, 0);
-      const where = `${formatDuration(planSecOf(target))} / ${formatDuration(planTotal)}`;
+      // Position on the ride's timeline (stops included, as the graph draws them), then the interval
+      // with its length and the second within it
+      const where = `${formatDuration(Math.round(hoverSec))} / ${formatDuration(graphTotal)}`;
       const interval = `Interval ${target.index + 1}/${state.parsedBlocks.length}: ${formatDuration(target.offset || 0)} / ${formatDuration(b.duration)}`;
       tooltip.textContent = `${where} • ${interval} • ${st.zone} • ~${wattsThere}W (${pctFtp}% FTP)${b.targetRpe ? ` • RPE ${currentTargetRpe(b, target.offset)}` : ''}`;
       tooltip.classList.remove('hidden');
