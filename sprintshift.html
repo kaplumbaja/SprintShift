@@ -2410,6 +2410,30 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
   // "Start at RPE 1-2 ... ease up towards RPE 3": an RPE that rises within one block
   const RPE_RISE_WORDS = /\btowards?\b|\bup to\b|\bbuild|increas|progress|gradual|\bramp|\brise|\bease (?:up|into)\b|\bthen\b/i;
 
+  // How often a ramp steps up: "every minute or so for 7 minutes, then every 15 seconds over the
+  // final minute" -> [{ step: 60, span: 420 }, { step: 15, span: 60, final: true }]. span null = the rest.
+  const NUM_WORD = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, fifteen: 15, twenty: 20, thirty: 30 };
+  function parseRampSteps(d) {
+    const num = (v) => (v == null || v === '' ? null : NUM_WORD[v.toLowerCase()] || parseFloat(v));
+    const secOf = (n, unit) => Math.round((n == null ? 1 : n) * (/^m/i.test(unit) ? 60 : 1));
+    const N = '(\\d+(?:\\.\\d+)?|one|two|three|four|five|six|seven|eight|nine|ten|fifteen|twenty|thirty)';
+    const U = '(seconds?|secs?|s|minutes?|mins?)';
+    const re = new RegExp(`\\bevery\\s+(?:${N}\\s*)?${U}\\b(?:\\s+or\\s+so)?(?:[\\s,]+(?:for|over|during|in)\\s+(?:the\\s+)?(?:(first|final|last|remaining|next)\\s+)?(?:${N}\\s*)?${U}\\b)?`, 'gi');
+    const out = [];
+    for (const m of d.matchAll(re)) {
+      const step = secOf(num(m[1]), m[2]);
+      if (step < 5 || step > 600) continue;
+      const span = m[5] ? secOf(num(m[4]), m[5]) : null;
+      out.push({ step, span, final: !!m[3] && /final|last/i.test(m[3]) });
+    }
+    return out;
+  }
+
+  // Seconds between the auto-ramp's +1 gear steps
+  function rampStepSec(b) {
+    return (b && b.rampStepSec) || 30;
+  }
+
   // Works out the target for one effort description.
   // fallback = { mult, rpe } is used when the text says nothing about intensity.
   function classifyEffort(desc, ftp, fallback = { mult: 0.65, rpe: '3-4' }) {
@@ -2490,11 +2514,13 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
       || fallback.keepRpe
       || '';
 
+    if (isRamp && rpeRise && startMult === null) startMult = multForRpe(rpe.avg);
     return {
       isErg, isSprint, isRamp, zone, targetWatts, targetRpe, mult, hasIntensity,
       endRpe: lastRpe ? lastRpe.text : null,
       rampStartWatts: isRamp ? Math.round(ftp * (startMult !== null ? startMult : 0.55)) : undefined,
-      rampStartWritten: startWritten
+      rampStartWritten: startWritten || (isRamp && rpeRise),
+      rampSteps: isRamp ? parseRampSteps(d) : null
     };
   }
 
@@ -2513,6 +2539,7 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
     if (effort.isRamp) {
       b.rampStartWatts = effort.rampStartWatts;
       if (effort.rampStartWritten) b.rampStartWritten = true;
+      if (effort.rampSteps && effort.rampSteps.length) b.rampSteps = effort.rampSteps;
     }
     return Object.assign(b, extra);
   }
@@ -3067,7 +3094,62 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
     if (first && first.isRamp && !first.rampStartWritten) {
       first.rampStartWatts = Math.round(ftp * multForRpe(1));
     }
-    return blocks;
+    // Any other ramp carries on from where the interval before it ended (sprints aside),
+    // unless its start is written in watts, % or RPE
+    blocks.forEach((b, i) => {
+      if (!i || !b.isRamp || b.rampStartWritten) return;
+      let prev = null;
+      for (let j = i - 1; j >= 0 && !prev; j--) if (!blocks[j].isSprint) prev = blocks[j];
+      if (!prev || !(prev.targetWatts < b.targetWatts)) return;
+      b.rampStartWatts = prev.targetWatts;
+      if (b.targetRpe && b.targetRpe.includes('→')) b.targetRpe = b.targetRpe.split('→').pop(); // start RPE follows the watts
+    });
+    return splitRampSteps(blocks, ftp);
+  }
+
+  // A ramp with its own step timing: one step plan for the whole ramp sets the auto-ramp gear's pace;
+  // several ("every minute for 7 min, then every 15 s over the final minute") split it into parts.
+  // The watts climb the same amount per step, so a part with quicker steps climbs faster.
+  function splitRampSteps(blocks, ftp) {
+    const out = [];
+    for (const b of blocks) {
+      const plan = b.rampSteps;
+      delete b.rampSteps;
+      if (!plan || !b.isRamp || !b.duration) { out.push(b); continue; }
+      if (plan.length === 1) { b.rampStepSec = plan[0].step; out.push(b); continue; }
+      const parts = plan.filter((p) => !p.final).concat(plan.filter((p) => p.final)).map((p) => Object.assign({}, p));
+      const known = parts.reduce((a, p) => a + (p.span || 0), 0);
+      const open = parts.filter((p) => !p.span);
+      if (open.length > 1 || known >= b.duration + 1 || (!open.length && Math.abs(known - b.duration) > b.duration * 0.15)) { b.rampStepSec = plan[0].step; out.push(b); continue; }
+      if (open.length) open[0].span = b.duration - known;
+      else parts[parts.length - 1].span += b.duration - known; // "every minute or so": round to the block
+      if (parts.some((p) => p.span < p.step)) { b.rampStepSec = plan[0].step; out.push(b); continue; }
+      const totalSteps = parts.reduce((a, p) => a + p.span / p.step, 0);
+      const startW = b.rampStartWatts || Math.round(ftp * 0.55);
+      const endW = b.targetWatts;
+      let doneSteps = 0;
+      let fromW = startW;
+      const base = b.description.length > 80 ? `${b.description.slice(0, 77).trim()}…` : b.description;
+      parts.forEach((p, k) => {
+        const last = k === parts.length - 1;
+        doneSteps += p.span / p.step;
+        const toW = last ? endW : Math.round((startW + ((endW - startW) * doneSteps) / totalSteps) / 5) * 5;
+        const every = p.step >= 60 && p.step % 60 === 0 ? `${p.step / 60} min` : `${p.step} s`;
+        const part = Object.assign({}, b, {
+          duration: p.span, rampStartWatts: fromW, targetWatts: toW, rampStepSec: p.step,
+          description: k ? `${last && p.final ? 'Final' : 'Then'} ${summaryTime(p.span)} of the ramp: a step every ${every}` : `${base} · a step every ${every}`
+        });
+        if (k) part.rampStartWritten = true;
+        if (!last) {
+          part.targetRpe = String(Math.round(rpeForMult(toW / ftp) * 2) / 2);
+          delete part.repEnd;
+          delete part.setEnd;
+        }
+        out.push(part);
+        fromW = toW;
+      });
+    }
+    return out;
   }
 
   function workoutInProgress() {
@@ -3191,7 +3273,7 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
             <div class="flex items-center gap-2 flex-wrap">
               <span class="text-[10px] font-extrabold uppercase tracking-wider text-slate-400">${escapeHtml(b.section)}</span>
               ${modeBadge}
-              ${b.isRamp ? `<span class="text-[10px] px-1.5 py-0.2 rounded bg-amber-500/20 text-amber-300 font-bold">${autoRamp ? 'RAMP +1/30s' : 'RAMP'}</span>` : ''}
+              ${b.isRamp ? `<span class="text-[10px] px-1.5 py-0.2 rounded bg-amber-500/20 text-amber-300 font-bold">${autoRamp && !b.isErg ? `RAMP +1/${rampStepSec(b)}s` : 'RAMP'}</span>` : ''}
               ${b.isSprint ? `<span class="text-[10px] px-1.5 py-0.2 rounded bg-rose-500/20 text-rose-300 font-bold">${autoSprint ? 'SPRINT MACRO' : 'SPRINT'}</span>` : ''}
             </div>
             <p class="text-xs font-medium text-slate-200 truncate mt-0.5">${escapeHtml(b.description)}</p>
@@ -3738,15 +3820,15 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
       }
     }
 
-    // Auto ramp: the gear climbs 1 per 30 s from the gear the ramp was entered with. Landing
+    // Auto ramp: the gear climbs 1 per step (30 s unless the text says) from the gear the ramp was entered with. Landing
     // anywhere in the ramp (also back into a part already ridden) puts you on that second's gear.
     if (isToggleOn('autoRampToggle') && block.isRamp && !block.isErg && !block.isSprint) {
       let base = state.rampBaseGears[index];
       if (base == null) {
-        base = fromIndex === index ? state.gear - Math.floor(fromElapsed / 30) : state.gear;
+        base = fromIndex === index ? state.gear - Math.floor(fromElapsed / rampStepSec(block)) : state.gear;
         state.rampBaseGears[index] = base;
       }
-      const g = Math.max(1, base + Math.floor(offset / 30));
+      const g = Math.max(1, base + Math.floor(offset / rampStepSec(block)));
       if (g !== state.gear) {
         state.gear = state.savedRecoveryGear = g;
         if (offset) log(`Ramp: ${formatDuration(offset)} in -> Gear ${g}`);
@@ -3991,7 +4073,7 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
     recordTelemetryTick(tickMs);
 
     const activeBlock = state.parsedBlocks[state.currentBlockIndex];
-    if (isToggleOn('autoRampToggle') && activeBlock && activeBlock.isRamp && !activeBlock.isErg && state.blockElapsed > 0 && state.blockElapsed % 30 === 0) {
+    if (isToggleOn('autoRampToggle') && activeBlock && activeBlock.isRamp && !activeBlock.isErg && state.blockElapsed > 0 && state.blockElapsed % rampStepSec(activeBlock) === 0) {
       shiftGear(1);
       log(`Progressive ramp: +1 gear -> Gear ${state.gear}`);
     }

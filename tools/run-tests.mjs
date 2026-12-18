@@ -384,7 +384,7 @@ check('FIT: session totals (time, work kJ, max power)', [session.totalTimerTime,
   const at = (f) => app.currentTargetRpe(ramp, ramp.duration * f);
   check('Ramp RPE: zone 2 to MAP climbs 3 -> 9', [ramp.isRamp, at(0), at(0.5), at(1)], [true, '3', '6', '9']);
   const [, named] = app.buildBlocksFromText('5 min easy\n8 min progressive to Zone 5 · RPE 8-9', 300);
-  check('Ramp RPE: no start named starts at the ramp start power', app.currentTargetRpe(named, 0), '2.5');
+  check('Ramp RPE: no start named starts at the RPE of the interval before', app.currentTargetRpe(named, 0), '2');
   const [steady] = app.buildBlocksFromText('5 min zone 2', 300);
   check('Ramp RPE: a steady block keeps its RPE', app.currentTargetRpe(steady, 120), steady.targetRpe);
 }
@@ -396,7 +396,23 @@ check('FIT: session totals (time, work kJ, max power)', [session.totalTimerTime,
   const [written] = app.buildBlocksFromText('10 min ERG ramp 150-250W', 300);
   check('Warm-up ramp: a start written in watts is kept', written.rampStartWatts, 150);
   const [, later] = app.buildBlocksFromText('5 min easy\n10 min ERG gradually from Z1 to 204W', 300);
-  check('Warm-up ramp: a ramp later in the workout keeps its start', later.rampStartWatts, 165);
+  check('Warm-up ramp: a ramp later in the workout starts at the interval before', later.rampStartWatts, 150);
+  const [, , afterSprint] = app.buildBlocksFromText('5 min tempo\n10 sec sprint\n5 min ramp to threshold', 300);
+  check('Ramp start: a sprint before it is passed over', afterSprint.rampStartWatts, 240);
+  const [, down] = app.buildBlocksFromText('5 min threshold\n5 min ramp to tempo', 300);
+  check('Ramp start: no start above its end', down.rampStartWatts < down.targetWatts, true);
+  const [, fromW] = app.buildBlocksFromText('5 min easy\n5 min ramp from 200W to 300W', 300);
+  check('Ramp start: a start written in watts is kept', fromW.rampStartWatts, 200);
+  const coach = app.buildBlocksFromText('Warm-up (20 minutes):\n•  5 min light spinning\n•  8 min progressively increasing the effort until reaching maximal aerobic effort, without sprinting (increase effort every minute or so for 7 minutes, and then every 15 seconds over the final minute to hit maximum aerobic effort)', 300);
+  check('Ramp steps: every minute for 7 min, then every 15 s over the final minute -> two parts',
+    coach.map((b) => [b.duration, b.isRamp, b.rampStartWatts || null, b.targetWatts, b.rampStepSec || null]),
+    [[300, false, null, 150, null], [420, true, 150, 275, 60], [60, true, 275, 345, 15]]);
+  check('Ramp steps: the parts follow on in RPE', [app.currentTargetRpe(coach[1], 0), app.currentTargetRpe(coach[1], 420), app.currentTargetRpe(coach[2], 0), app.currentTargetRpe(coach[2], 60)], ['2', '5.5', '5.5', '9']);
+  check('Ramp steps: part labels', [coach[1].description.endsWith('· a step every 1 min'), coach[2].description], [true, 'Final 1:00 of the ramp: a step every 15 s']);
+  const [one] = app.buildBlocksFromText('10 min ramp to threshold, step up every 2 minutes', 300);
+  check('Ramp steps: one pace sets the gear step for the whole ramp', [one.duration, one.rampStepSec], [600, 120]);
+  const [, plain] = app.buildBlocksFromText('5 min easy\n8 min progressive to Zone 5', 300);
+  check('Ramp steps: none written keeps 30 s', plain.rampStepSec, undefined);
 }
 
 // --- Jump back: the ride clock keeps every second ridden, the total grows, the .FIT holds it all ---
