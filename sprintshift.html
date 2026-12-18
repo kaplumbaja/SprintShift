@@ -27,8 +27,17 @@
     #powerGraphFtpLabel { left: 8px; font-size: 11px; font-weight: 700; line-height: 1; color: #38bdf8; white-space: nowrap; }
     body.ride-mode #powerGraphFtpLabel { font-size: clamp(11px, 1.6vh, 16px); }
     body.ride-mode #powerGraphWrapper { height: auto; flex: 1 1 0; min-height: 0; }
-    #rideHud { flex: 0 0 auto; height: min(64vh, 40rem); display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.35fr) minmax(0, 1fr); gap: 0.75rem; }
+    #rideHud { flex: 0 0 auto; height: calc(min(56vh, 35rem) - 2.5 * clamp(0.9rem, 1.3vw, 1.2rem)); display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.35fr) minmax(0, 1fr); gap: 0.75rem; }
     .rh-col { display: grid; grid-template-rows: minmax(0, 1fr) minmax(0, 1fr); gap: 0.75rem; min-height: 0; }
+    /* Fixed sizes: a long text never resizes a tile or the graph. The interval tile is taller than the
+       gear tile so a long interval text fits; its timer sits at the top so it never moves. */
+    #rideHud > .rh-col:first-child { grid-template-rows: minmax(0, 1.8fr) minmax(0, 1fr); }
+    #rhIntervalTile { justify-content: flex-start; }
+    /* Setup view, same idea: the interval text fills the card's free space, the Next bar holds 3 lines */
+    #timerCard > div:first-child { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
+    #currentBlockDesc { flex: 1 1 0; height: 0; min-height: 2rem; overflow: hidden; }
+    #nextBlockBar { height: calc(3.75rem + 1.25rem + 2px); overflow: hidden; }
+    #nextBlockText { overflow-wrap: anywhere; }
     .rh-col-3 { grid-template-rows: minmax(0, 1.35fr) minmax(0, 1fr) minmax(0, 1fr); }
     .rh-col-3 .rh-num { font-size: clamp(2.2rem, min(5.5vw, 9vh), 6.5rem); }
     .rh-tile { background: #0f172a; border: 1px solid #1e293b; border-radius: 1rem; padding: 0.8rem 1.2rem; min-width: 0; min-height: 0; overflow: hidden; display: flex; flex-direction: column; justify-content: center; transition: background-color .2s, border-color .2s; }
@@ -70,13 +79,13 @@
     #btnErgOn:hover { background: #818cf8; }
     #rhHeroTile.rh-sprint { border-color: #a855f7; }
     #rhHeroTile.rh-erg .rh-num { color: #a5b4fc; }
-    #rhNext { flex: 0 0 auto; display: flex; align-items: center; gap: 1rem; margin-bottom: 0.5rem; padding: 0.45rem 0.8rem; background: #020617; border: 1px solid #1e293b; border-radius: 0.75rem; font-size: clamp(0.9rem, 1.3vw, 1.2rem); font-weight: 600; color: #e2e8f0; font-variant-numeric: tabular-nums; }
+    #rhNext { flex: 0 0 auto; display: flex; align-items: center; gap: 1rem; margin-bottom: 0.5rem; padding: 0.45rem 0.8rem; height: calc(3.75em + 0.9rem + 2px); line-height: 1.25; overflow: hidden; background: #020617; border: 1px solid #1e293b; border-radius: 0.75rem; font-size: clamp(0.9rem, 1.3vw, 1.2rem); font-weight: 600; color: #e2e8f0; font-variant-numeric: tabular-nums; }
     #rhNextText { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
     #rhNextSoon { flex: 0 0 auto; min-width: 9.5em; text-align: right; font-weight: 800; color: #fb7185; }
     #rhNext.rh-next-sprint { color: #fda4af; border-color: #9f1239; }
     @media (max-width: 767px) {
       #rideHud { height: auto; grid-template-columns: minmax(0, 1fr); }
-      .rh-col { grid-template-rows: none; }
+      .rh-col, #rideHud > .rh-col:first-child { grid-template-rows: none; }
       body.ride-mode #appContainer { height: auto; }
       body.ride-mode #graphSection { flex: none; height: 12rem; }
     }
@@ -470,7 +479,7 @@
             <span>Total: <strong id="workoutTotalTimeDisplay" class="text-slate-200 font-bold">00:00 / 00:00</strong></span>
             <span>End: <strong id="plannedEndTimeDisplay" class="text-emerald-400 font-bold">--:--</strong></span>
           </div>
-          <p id="currentBlockDesc" class="mt-1.5 text-xs font-medium text-slate-300 line-clamp-2 min-h-[2rem]">
+          <p id="currentBlockDesc" class="mt-1.5 text-xs font-medium text-slate-300">
             Warm-up: Light spinning
           </p>
         </div>
@@ -495,7 +504,7 @@
     <!-- Next interval preview -->
     <div id="nextBlockBar" class="flex items-center gap-3 bg-slate-900 border border-slate-800 rounded-2xl px-4 py-2.5 text-sm text-slate-300 tabular-nums transition">
       <span class="text-xs font-bold uppercase tracking-wider text-slate-500">Next</span>
-      <span id="nextBlockText" class="min-w-0 truncate font-semibold">&mdash;</span>
+      <span id="nextBlockText" class="min-w-0 font-semibold">&mdash;</span>
     </div>
 
     <!-- Visual Workout Power Profile & Zone Graph -->
@@ -1781,6 +1790,35 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
     return `${lo}: ${feel(lo)}\n${hi}: ${feel(hi)}`;
   }
 
+  // A text in a fixed-size box: shrinks (never below 9 px) until the box holds all of it.
+  // Measured again only when the text or the box size changes.
+  // With minPx above 9, a text still too long at minPx ends in "…" (the whole text shows on hover).
+  function fitTextInBox(el, box, minPx = 9) {
+    if (!el || !box) return;
+    const key = `${el.textContent}|${box.clientWidth}x${box.clientHeight}`;
+    if (el.dataset.fit === key) return;
+    el.dataset.fit = key;
+    el.style.fontSize = '';
+    el.style.display = '';
+    el.style.webkitLineClamp = '';
+    el.title = '';
+    if (!box.clientHeight) return; // hidden: fitted when shown
+    const cs = getComputedStyle(box);
+    const room = box.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom);
+    let px = parseFloat(getComputedStyle(el).fontSize);
+    while (el.scrollHeight > room + 1 && px > minPx) {
+      px -= 0.5;
+      el.style.fontSize = `${px}px`;
+    }
+    if (el.scrollHeight > room + 1) {
+      const lineH = parseFloat(getComputedStyle(el).lineHeight) || px * 1.25;
+      el.style.display = '-webkit-box';
+      el.style.webkitBoxOrient = 'vertical';
+      el.style.webkitLineClamp = String(Math.max(1, Math.floor(room / lineH)));
+      el.title = el.textContent;
+    }
+  }
+
   // The current interval's text under its timer: shrinks a long text until the tile holds all of it
   function fitIntervalText(text) {
     const el = byId('rhIntervalText');
@@ -1885,6 +1923,7 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
         setText('rhNextSoon', next.isSprint && state.blockTimeLeft <= 10 ? `SPRINT IN ${String(state.blockTimeLeft).padStart(2, '\u2007')}s` : '');
         nextEl.classList.toggle('rh-next-sprint', !!next.isSprint);
       }
+      fitTextInBox(byId('rhNextText'), nextEl);
     }
 
     const pause = byId('btnRidePause');
@@ -4224,6 +4263,7 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
       const cur = state.parsedBlocks[state.currentBlockIndex];
       setText('nextBlockText', !state.parsedBlocks.length ? '—' : cur && cur.isFree ? 'Free ride · press End to finish' : 'Last interval – finish strong');
       if (bar) bar.classList.remove('border-rose-500/60');
+      fitTextInBox(byId('nextBlockText'), bar);
       return;
     }
     const sprint = next.isSprint;
@@ -4232,6 +4272,7 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
     const prefix = sprint && inSec <= 10 ? `SPRINT IN ${inSec}s · ` : '';
     setText('nextBlockText', `${prefix}${next.description} · ${formatDuration(next.duration)} · ${target}`);
     if (bar) bar.classList.toggle('border-rose-500/60', !!sprint);
+    fitTextInBox(byId('nextBlockText'), bar);
   }
 
   function updateWorkoutHUD() {
@@ -4273,7 +4314,10 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
     const block = state.parsedBlocks[state.currentBlockIndex];
     renderNextBlockBar();
     if (timerEl) timerEl.textContent = formatDuration(block.isFree ? state.blockElapsed : state.blockTimeLeft);
-    if (descEl) descEl.textContent = `[${block.section}] ${block.description}`;
+    if (descEl) {
+      descEl.textContent = `[${block.section}] ${block.description}`;
+      fitTextInBox(descEl, descEl, 11);
+    }
     if (badgeEl) {
       badgeEl.textContent = block.isErg
         ? `${state.currentBlockIndex + 1}/${state.parsedBlocks.length} ERG`
