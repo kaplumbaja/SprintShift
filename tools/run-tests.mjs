@@ -15,7 +15,7 @@ const scripts = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => m
 let appJs = scripts[scripts.length - 1];
 const HOOK = '  if (document.readyState';
 if (!appJs.includes(HOOK)) throw new Error('Could not find the init hook in sprintshift.html');
-appJs = appJs.replace(HOOK, `  globalThis.__app = { state, guardLowMacroGears, applyCadence, toggleWorkoutTimer, restoreSession, applyJump, jumpToBlock, shiftGear, currentTargetRpe, rpeDescription, getRideClockSec, getRideTotalSec, pausedSecondTick, updateCurveCache, getGraphScale, sameLoadGear, rampWattsAt, getActiveErgBlock, rpeNumberColor, toggleSprintMode, resumeErg, toggleErg, workoutSecondTick, getPlanRemainingSec, handleClickButtons, buildBlocksFromText, recordTelemetryTick, virtualSteadySpeedMps, nextVirtualSpeedMps, finalizeCurrentLap, buildFitBinary, upsertWorkout, workoutFileName, workoutNameFromFile, buildWorkoutBackup, parseWorkoutBackup, mergeWorkoutBackup, stravaActivityTitle, rampZoneSlices, guessWorkoutType, surveyFacts, defaultSurveyAnswers, buildSurveyText, sprintFaded, riseFacts, effortLength, logRpeRise, stravaDescription, stravaAuthorizeUrl, parseStravaCallback, stravaScopeOk, stravaDuplicateId, validStravaAppDetails, stravaRideUploaded };\n${HOOK}`);
+appJs = appJs.replace(HOOK, `  globalThis.__app = { state, guardLowMacroGears, applyCadence, toggleWorkoutTimer, restoreSession, applyJump, stravaNewPart, lapFromRecords, jumpToBlock, shiftGear, currentTargetRpe, rpeDescription, getRideClockSec, getRideTotalSec, pausedSecondTick, updateCurveCache, getGraphScale, sameLoadGear, rampWattsAt, getActiveErgBlock, rpeNumberColor, toggleSprintMode, resumeErg, toggleErg, workoutSecondTick, getPlanRemainingSec, handleClickButtons, buildBlocksFromText, recordTelemetryTick, virtualSteadySpeedMps, nextVirtualSpeedMps, finalizeCurrentLap, buildFitBinary, upsertWorkout, workoutFileName, workoutNameFromFile, buildWorkoutBackup, parseWorkoutBackup, mergeWorkoutBackup, stravaActivityTitle, rampZoneSlices, guessWorkoutType, surveyFacts, defaultSurveyAnswers, buildSurveyText, sprintFaded, riseFacts, effortLength, logRpeRise, stravaDescription, stravaAuthorizeUrl, parseStravaCallback, stravaScopeOk, stravaDuplicateId, validStravaAppDetails, stravaRideUploaded };\n${HOOK}`);
 
 // --- Sandbox with a tiny DOM stub (every getElementById returns null; the app is null-safe) ---
 let nowMs = 1000;
@@ -654,6 +654,36 @@ check('RPE text: a range inside one feel gives it once', app.rpeDescription('6-7
   sandbox.localStorage.removeItem('sprintshift.session.v1');
   delete testEls.coachInput;
   Object.assign(state, { workoutRunning: false, pauseRecording: false, recordingStartTime: null, parsedBlocks: [] });
+}
+
+// --- Riding on after an upload: only the new part goes to Strava, as a new activity ---
+{
+  const saved = { records: state.records, laps: state.laps, stravaUploadedCount: state.stravaUploadedCount, rpeRises: state.rpeRises };
+  const T0 = Date.UTC(2026, 11, 18, 12);
+  const recs = Array.from({ length: 10 }, (_, k) => ({ timestampMs: T0 + 1000 * (k < 6 ? k : k + 100), power: 100 + k, hr: 140, cadence: 90, speedMps: 8, distanceM: 8 * (k + 1) }));
+  const lapA = app.lapFromRecords(recs.slice(0, 4), T0, T0 + 4000, null, 0);
+  const lapB = app.lapFromRecords(recs.slice(4, 8), T0 + 4000, T0 + 108000, null, 4); // straddles the upload
+  const lapC = app.lapFromRecords(recs.slice(8), T0 + 108000, T0 + 110000, null, 8);
+  Object.assign(state, { records: recs, laps: [lapA, lapB, lapC], stravaUploadedCount: 0, rpeRises: [2, 7] });
+  check('Strava part: nothing uploaded yet means the whole ride', app.stravaNewPart(), null);
+  state.stravaUploadedCount = 10;
+  check('Strava part: all of it uploaded means nothing new', app.stravaNewPart(), null);
+  state.stravaUploadedCount = 6;
+  const part = app.stravaNewPart();
+  check('Strava part: the seconds after the upload, distance from 0', [part.records.length, part.records[0].power, part.records[0].distanceM, part.totalDistanceM, part.recordingStartTime - T0], [4, 106, 8, 32, 106000]);
+  check('Strava part: laps before it dropped, the split lap cut at the upload, later laps re-indexed', part.laps.map((l) => [l.firstRec, l.timerSec, l.startTimeMs - T0]), [[0, 2, 106000], [2, 2, 108000]]);
+  check('Strava part: work and RPE rises of the new part only', [part.totalWorkJ, part.rpeRises], [106 + 107 + 108 + 109, [1]]);
+  const fit = app.buildFitBinary(part);
+  check('Strava part: the .FIT of the part is smaller than the whole ride', fit.length < app.buildFitBinary().length, true);
+  const partDec = new Decoder(Stream.fromByteArray(fit));
+  const { messages: pm, errors: pe } = partDec.read();
+  check('Strava part: Garmin reads its .FIT without errors, 4 records from the part start, 2 laps', [pe.length, pm.recordMesgs.length, pm.lapMesgs.length, pm.recordMesgs[0].timestamp.getTime() - T0, pm.sessionMesgs[0].startTime.getTime() - T0], [0, 4, 2, 106000, 106000]);
+  state.surveyText = 'Old survey';
+  state.surveyAtSec = 6;
+  check('Strava part: a survey written before the earlier upload is not sent again', app.stravaDescription() !== 'Old survey', true);
+  state.surveyAtSec = 10;
+  check('Strava part: a survey written after riding on is the new part\'s text', app.stravaDescription(), 'Old survey');
+  Object.assign(state, saved, { surveyText: null, surveyAtSec: 0 });
 }
 
 // --- Post-ride survey: workout type, numbers from the ride, Strava text ---

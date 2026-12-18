@@ -805,6 +805,7 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
     exportedSinceLastChange: true,  // ride is saved: downloaded as .FIT or uploaded to Strava
     stravaActivityId: null,         // Strava activity of the uploaded ride
     stravaUploadedCount: 0,         // records.length when it was uploaded (more seconds = not uploaded)
+    surveyAtSec: 0,                 // records.length when the survey text was saved
 
     // .FIT Activity Recorder State
     recordingStartTime: null,
@@ -3914,8 +3915,10 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
 
   // The Strava description: the survey's text, or the ride's own numbers when there was no survey
   function stravaDescription() {
-    if (typeof state.surveyText === 'string') return state.surveyText;
-    const facts = surveyFacts(state.laps, state.records, state.rpeRises, state.parsedBlocks);
+    const part = stravaNewPart();
+    // A survey written before the earlier upload is already on Strava: the new part gets its own
+    if (typeof state.surveyText === 'string' && !(part && !(state.surveyAtSec > state.stravaUploadedCount))) return state.surveyText;
+    const facts = part ? surveyFacts(part.laps, part.records, part.rpeRises, state.parsedBlocks) : surveyFacts(state.laps, state.records, state.rpeRises, state.parsedBlocks);
     return buildSurveyText(defaultSurveyAnswers(currentWorkoutType(), facts, loadSurveyTicks()), facts);
   }
 
@@ -3932,7 +3935,8 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
     const textEl = byId('confirmDialogText');
     if (textEl) textEl.classList.add('hidden');
     if (!survey) {
-      const facts = surveyFacts(rideLapsSoFar(), state.records, state.rpeRises, state.parsedBlocks);
+      const part = stravaNewPart(rideLapsSoFar()); // a ride already on Strava: the survey is about the new part
+      const facts = part ? surveyFacts(part.laps, part.records, part.rpeRises, state.parsedBlocks) : surveyFacts(rideLapsSoFar(), state.records, state.rpeRises, state.parsedBlocks);
       const guessed = currentWorkoutType();
       survey = { facts, guessed, edited: false, a: defaultSurveyAnswers(guessed, facts, loadSurveyTicks()) };
     }
@@ -4057,6 +4061,7 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
     if (!survey) return;
     const el = byId('surveyText');
     state.surveyText = (el ? el.value : buildSurveyText(survey.a, survey.facts)).replace(/\s+$/, '');
+    state.surveyAtSec = state.records.length; // the ride this text is about ends here
     if (!survey.a.type) {
       try { localStorage.setItem(SURVEY_TICKS_KEY, JSON.stringify(survey.a.ticks)); } catch (e) { /* ignore */ }
     }
@@ -4744,6 +4749,7 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
         blockTimeLeft: state.blockTimeLeft,
         freeRideSec: (state.parsedBlocks.find((b) => b.isFree) || {}).duration || 0,
         surveyText: state.surveyText,
+        surveyAtSec: state.surveyAtSec,
         rpeRises: state.rpeRises,
         stops: state.stops,
         coachText: inputEl ? inputEl.value : '',
@@ -4814,6 +4820,7 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
     saveSettings();
     parseCoachWorkout({ skipConfirm: true });
     state.surveyText = typeof data.surveyText === 'string' ? data.surveyText : null;
+    state.surveyAtSec = data.surveyAtSec || 0;
     state.rpeRises = Array.isArray(data.rpeRises) ? data.rpeRises.filter((i) => Number.isInteger(i) && i >= 0 && i < data.records.length) : [];
     if (data.freeRideSec && state.parsedBlocks.length) state.parsedBlocks.push(makeFreeRideBlock(data.freeRideSec));
 
@@ -5373,7 +5380,8 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
     return Math.max(1, Math.floor(ms / 1000) - 631065600);
   }
 
-  function buildFitBinary() {
+  // ride: the records, laps and totals to write (the whole ride, or the part not yet on Strava)
+  function buildFitBinary(ride = state) {
     const chunks = [];
     const pushBytes = (arr) => chunks.push(new Uint8Array(arr));
 
@@ -5394,8 +5402,8 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
       pushBytes(buf);
     };
 
-    const startMs = state.recordingStartTime || Date.now();
-    const endMs = state.records.length ? state.records[state.records.length - 1].timestampMs : startMs;
+    const startMs = ride.recordingStartTime || Date.now();
+    const endMs = ride.records.length ? ride.records[ride.records.length - 1].timestampMs : startMs;
     const startFitTs = toFitTimestamp(startMs);
     const endFitTs = Math.max(startFitTs + 1, toFitTimestamp(endMs));
 
@@ -5428,7 +5436,7 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
       [6, 2, 0x84],   // speed (mm/s)
       [7, 2, 0x84]    // power (watts)
     ]);
-    for (const r of state.records) {
+    for (const r of ride.records) {
       const buf = new ArrayBuffer(15);
       const dv = new DataView(buf);
       dv.setUint8(0, 0x01);
@@ -5442,14 +5450,14 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
     }
 
     // Local 2: lap (Global 19)
-    const lapsToWrite = state.laps.length ? state.laps : [{
+    const lapsToWrite = ride.laps.length ? ride.laps : [{
       startTimeMs: startMs,
       timestampMs: endMs,
       elapsedSec: Math.max(1, Math.round((endMs - startMs) / 1000)),
-      timerSec: Math.max(1, state.records.length),
-      distanceM: state.totalDistanceM,
-      avgPower: state.records.length ? Math.round(state.totalWorkJ / state.records.length) : 0,
-      maxPower: state.records.reduce((m, r) => Math.max(m, r.power), 0),
+      timerSec: Math.max(1, ride.records.length),
+      distanceM: ride.totalDistanceM,
+      avgPower: ride.records.length ? Math.round(ride.totalWorkJ / ride.records.length) : 0,
+      maxPower: ride.records.reduce((m, r) => Math.max(m, r.power), 0),
       avgHr: 255,
       maxHr: 255,
       avgCadence: 255,
@@ -5490,10 +5498,10 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
     }
 
     // Aggregate session metrics
-    const totalSec = Math.max(1, state.records.length);              // timer time (ridden seconds)
+    const totalSec = Math.max(1, ride.records.length);              // timer time (ridden seconds)
     const elapsedTotalSec = Math.max(totalSec, endFitTs - startFitTs + 1); // wall-clock incl. pauses
     let sumP = 0, maxP = 0, sumH = 0, cntH = 0, maxH = 0, sumC = 0, cntC = 0, maxC = 0;
-    for (const r of state.records) {
+    for (const r of ride.records) {
       sumP += r.power;
       if (r.power > maxP) maxP = r.power;
       if (r.hr !== null) { sumH += r.hr; cntH++; if (r.hr > maxH) maxH = r.hr; }
@@ -5529,8 +5537,8 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
       dv.setUint8(10, 6); // indoor cycling
       dv.setUint32(11, elapsedTotalSec * 1000, true);
       dv.setUint32(15, totalSec * 1000, true);
-      dv.setUint32(19, Math.round(state.totalDistanceM * 100), true);
-      dv.setUint16(23, Math.min(65534, Math.round(state.totalWorkJ / 1000)), true);
+      dv.setUint32(19, Math.round(ride.totalDistanceM * 100), true);
+      dv.setUint16(23, Math.min(65534, Math.round(ride.totalWorkJ / 1000)), true);
       dv.setUint8(25, cntH ? Math.round(sumH / cntH) : 255);
       dv.setUint8(26, cntH ? maxH : 255);
       dv.setUint8(27, cntC ? Math.round(sumC / cntC) : 255);
@@ -5538,7 +5546,7 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
       dv.setUint16(29, Math.min(65534, Math.round(sumP / totalSec)), true);
       dv.setUint16(31, Math.min(65534, maxP), true);
       dv.setUint16(33, lapsToWrite.length, true);
-      dv.setUint32(35, Math.round(state.totalWorkJ), true);
+      dv.setUint32(35, Math.round(ride.totalWorkJ), true);
       pushBytes(buf);
     }
 
@@ -5592,6 +5600,38 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
   }
 
   // The ride as .FIT bytes (for download and Strava upload)
+  // A ride that is already on Strava and then ridden on: Strava refuses a second upload of the
+  // same seconds, so only what was recorded after the upload becomes a new activity (with its own
+  // laps, distance, survey and description). null when nothing of the ride is on Strava yet.
+  function stravaNewPart(laps = state.laps) {
+    const off = state.stravaUploadedCount || 0;
+    if (!(off > 0) || off >= state.records.length) return null;
+    const base = state.records[off - 1].distanceM || 0;
+    const records = state.records.slice(off).map((r) => ({ ...r, distanceM: Math.max(0, (r.distanceM || 0) - base) }));
+    const startMs = records[0].timestampMs;
+    const partLaps = [];
+    for (const lap of laps) {
+      if (!(lap.firstRec >= 0)) { if (lap.startTimeMs >= startMs) partLaps.push(lap); continue; }
+      const end = lap.firstRec + lap.timerSec;
+      if (end <= off) continue;
+      if (lap.firstRec >= off) partLaps.push({ ...lap, firstRec: lap.firstRec - off });
+      else partLaps.push(lapFromRecords(records.slice(0, end - off), startMs, lap.timestampMs, lap.block, 0));
+    }
+    return {
+      records,
+      laps: partLaps,
+      recordingStartTime: startMs,
+      totalDistanceM: records[records.length - 1].distanceM,
+      totalWorkJ: records.reduce((sum, r) => sum + r.power, 0),
+      rpeRises: state.rpeRises.filter((k) => k >= off).map((k) => k - off)
+    };
+  }
+
+  // Seconds an upload to Strava would send now
+  function stravaUploadSec() {
+    return state.records.length - (stravaNewPart() ? state.stravaUploadedCount : 0);
+  }
+
   function prepareFitBytes() {
     if (state.currentLapRecords.length > 0) {
       // End the open lap at the last recorded second (not "now", which may be long after a pause/restore)
@@ -6378,14 +6418,14 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
   // True when ending the ride now would upload it to Strava by itself
   function willAutoUploadToStrava() {
     const s = loadStrava();
-    return stravaConnected(s) && s.autoUpload !== false && stravaPageOk() && state.records.length >= STRAVA_AUTO_MIN_SEC;
+    return stravaConnected(s) && s.autoUpload !== false && stravaPageOk() && stravaUploadSec() >= STRAVA_AUTO_MIN_SEC;
   }
 
   function maybeAutoUploadToStrava() {
     const s = loadStrava();
     if (!stravaConnected(s) || s.autoUpload === false || !stravaPageOk()) return;
-    if (state.records.length < STRAVA_AUTO_MIN_SEC) {
-      log(`Ride shorter than ${STRAVA_AUTO_MIN_SEC / 60} minutes: not uploaded to Strava automatically (Upload to Strava still works).`);
+    if (stravaUploadSec() < STRAVA_AUTO_MIN_SEC) {
+      log(`${stravaNewPart() ? 'New part of the ride' : 'Ride'} shorter than ${STRAVA_AUTO_MIN_SEC / 60} minutes: not uploaded to Strava automatically (Upload to Strava still works).`);
       return;
     }
     uploadRideToStrava({ auto: true });
@@ -6403,13 +6443,18 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
     }
 
     const count = state.records.length;
-    const startMs = state.recordingStartTime || state.records[0].timestampMs;
     const title = stravaActivityTitle((byId('workoutName') || {}).value);
     stravaUi.busy = true;
-    setStravaStatus('uploading', 'Uploading to Strava…');
-    log(`Uploading "${title}" (${formatDuration(count)}) to Strava…`);
     try {
-      const fitBytes = prepareFitBytes();
+      const wholeRide = prepareFitBytes(); // also closes the open lap
+      const part = stravaNewPart(); // ridden on after an upload: only the new part, as a new activity
+      const fitBytes = part ? buildFitBinary(part) : wholeRide;
+      const sentSec = part ? part.records.length : count;
+      const startMs = part ? part.recordingStartTime : state.recordingStartTime || state.records[0].timestampMs;
+      setStravaStatus('uploading', part ? 'Uploading the new part of the ride to Strava…' : 'Uploading to Strava…');
+      log(part
+        ? `The first ${formatDuration(state.stravaUploadedCount)} of this ride are already on Strava: uploading the ${formatDuration(sentSec)} after them as a new activity…`
+        : `Uploading "${title}" (${formatDuration(count)}) to Strava…`);
       const fileName = fitFileName();
       let upload = await stravaApi('POST', '/uploads', () => {
         const form = new FormData();
@@ -6418,7 +6463,7 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
         form.append('name', title);
         form.append('description', stravaDescription());
         form.append('trainer', '1');
-        form.append('external_id', `sprintshift-${startMs}-${count}`);
+        form.append('external_id', `sprintshift-${startMs}-${sentSec}`);
         return form;
       });
       for (const delay of STRAVA_POLL_DELAYS_MS) {
@@ -6453,6 +6498,7 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
   function markStravaUploaded(activityId, count) {
     state.stravaActivityId = activityId;
     state.stravaUploadedCount = count;
+    state.surveyText = null; // its text is on Strava now; riding on gets a new survey for the new part
     if (state.records.length === count) state.exportedSinceLastChange = true;
     saveSession();
     if (state.workoutFinished) setText('currentBlockDesc', 'Session complete! Uploaded to Strava.');
