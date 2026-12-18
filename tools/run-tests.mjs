@@ -90,7 +90,7 @@ check('Default workout: sprints flagged + sprint reference watts', d.filter((b) 
 check('Default workout: ramp block detected', [d[1].isRamp, d[1].duration], [true, 480]);
 check('Default workout: main set reps interleaved with 6 min rest', d.filter((b) => b.section === 'MAIN SET').map((b) => [b.zone, b.duration]),
   [['hard', 240], ['easy', 360], ['hard', 240], ['easy', 360], ['hard', 240]]);
-check('Default workout: 90% MAP (auto MAP = FTP x 1.15) = 311W', d.find((b) => b.isMainRep).targetWatts, 311);
+check('Default workout: 90% MAP (default MAP = 130% of FTP) = 351W', d.find((b) => b.isMainRep).targetWatts, 351);
 
 const sit = app.buildBlocksFromText(`WARM-UP
 10 min easy
@@ -383,9 +383,9 @@ check('FIT: session totals (time, work kJ, max power)', [session.totalTimerTime,
   const firstWork = (t) => app.buildBlocksFromText(t, 300).find((b) => !/Recovery/.test(b.description));
   const sh = (t) => { const b = firstWork(t); return [b.duration, !!b.isSprint, !!b.isVo2, b.targetRpe, b.targetWatts]; };
   const vo2Text = 'Main Session\n2 sets of 8 × 40 seconds on at the hardest power you can repeat evenly, RPE 8-9, with 20 seconds of easy spinning after each.';
-  check('VO2: 40 s at the hardest power you can repeat, RPE 8-9 is VO2, not a sprint', sh(vo2Text), [40, false, true, '8-9', 345]);
+  check('VO2: 40 s at the hardest power you can repeat, RPE 8-9 is VO2, not a sprint', sh(vo2Text), [40, false, true, '8-9', 390]);
   check('VO2: all 16 efforts get the VO2 macro, none is a sprint', [app.buildBlocksFromText(vo2Text, 300).filter((b) => b.isVo2).length, app.buildBlocksFromText(vo2Text, 300).filter((b) => b.isSprint).length], [16, 0]);
-  check('VO2: "hardest you can repeat" without an RPE is RPE 8-9 at MAP', sh('8 x 30 s at the hardest power you can repeat, 30 s easy'), [30, false, true, '8-9', 345]);
+  check('VO2: "hardest you can repeat" without an RPE is RPE 8-9 at MAP', sh('8 x 30 s at the hardest power you can repeat, 30 s easy'), [30, false, true, '8-9', 390]);
   check('VO2: 1 min at RPE 9 gets the VO2 macro, 3 min at RPE 8-9 does not', [sh('6 x 1 min RPE 9, 1 min easy')[2], sh('5 x 3 min RPE 8-9, 3 min easy')[2]], [true, false]);
   check('Sprint: 30 s as hard as you can is an all-out sprint', sh('6 x 30 s as hard as you can, 90 s easy'), [30, true, false, '10', 840]);
   check('Sprint: written watts stay, RPE 10', sh('4 x 20 s at 600W, as hard as possible'), [20, true, false, '10', 600]);
@@ -440,7 +440,7 @@ check('FIT: session totals (time, work kJ, max power)', [session.totalTimerTime,
   check('Ramp start: no start above its end', down.rampStartWatts < down.targetWatts, true);
   const [, fromW] = app.buildBlocksFromText('5 min easy\n5 min ramp from 200W to 300W', 300);
   check('Ramp start: a start written in watts is kept', fromW.rampStartWatts, 200);
-  const coach = app.buildBlocksFromText('Warm-up (20 minutes):\n•  5 min light spinning\n•  8 min progressively increasing the effort until reaching maximal aerobic effort, without sprinting (increase effort every minute or so for 7 minutes, and then every 15 seconds over the final minute to hit maximum aerobic effort)', 300);
+  const coach = app.buildBlocksFromText('Warm-up (20 minutes):\n•  5 min light spinning\n•  8 min progressively increasing the effort until reaching maximal aerobic effort, without sprinting (increase effort every minute or so for 7 minutes, and then every 15 seconds over the final minute to hit maximum aerobic effort)', 300, { mapWatts: 345 });
   check('Ramp steps: every minute for 7 min, then every 15 s over the final minute -> two parts',
     coach.map((b) => [b.duration, b.isRamp, b.rampStartWatts || null, b.targetWatts, b.rampStepSec || null]),
     [[300, false, null, 150, null], [420, true, 150, 275, 60], [60, true, 275, 345, 15]]);

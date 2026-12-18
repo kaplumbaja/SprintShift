@@ -540,8 +540,8 @@
           <input type="number" id="ftpInput" value="300" min="50" max="600" step="5" class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white font-bold text-sm focus:outline-none focus:border-blue-500" />
         </div>
         <div>
-          <label for="mapInput" class="block text-xs font-bold uppercase tracking-wider text-slate-400 mb-1.5">MAP (Watts)</label>
-          <input type="number" id="mapInput" value="" min="50" max="900" step="5" placeholder="auto (FTP &times; 1.15)" title="Maximal aerobic power, used for '% of MAP' workout steps. Leave empty for FTP &times; 1.15." class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white font-bold text-sm focus:outline-none focus:border-blue-500" />
+          <label for="mapPctInput" class="block text-xs font-bold uppercase tracking-wider text-slate-400 mb-1.5">MAP (% of FTP)</label>
+          <input type="number" id="mapPctInput" value="130" min="100" max="200" step="1" placeholder="130" title="Maximal aerobic power as a percentage of FTP, used for '% of MAP' workout steps and VO2 efforts. Empty means 130%." class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white font-bold text-sm focus:outline-none focus:border-blue-500" />
         </div>
         <div>
           <label for="sprintRefInput" class="block text-xs font-bold uppercase tracking-wider text-slate-400 mb-1.5">Sprint Ref (Watts)</label>
@@ -2657,11 +2657,17 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
   }
 
   // MAP and sprint reference used while parsing (set by buildBlocksFromText)
-  const parserCtx = { mapRatio: 1.15, sprintWatts: 840 };
+  const DEFAULT_MAP_PCT = 130;
+  const parserCtx = { mapRatio: DEFAULT_MAP_PCT / 100, sprintWatts: 840 };
+
+  // MAP as a percentage of FTP (100-200%); empty or out of range falls back to the default
+  function getMapPct() {
+    const v = readNumber('mapPctInput', 0);
+    return v >= 100 && v <= 200 ? v : DEFAULT_MAP_PCT;
+  }
 
   function getMapWatts(ftp) {
-    const v = readNumber('mapInput', 0);
-    return v > 0 ? v : Math.round(ftp * 1.15);
+    return Math.round(ftp * getMapPct() / 100);
   }
 
   function getSprintRefWatts(ftp) {
@@ -2917,7 +2923,7 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
   // Pure parser: freeform coach text -> array of interval blocks (no DOM / state side effects
   // when opts.mapWatts / opts.sprintWatts are given). Lines it can't use are pushed to opts.skipped.
   function buildBlocksFromText(rawText, ftp, opts = {}) {
-    parserCtx.mapRatio = (opts.mapWatts || (typeof document !== 'undefined' && byId('mapInput') ? getMapWatts(ftp) : ftp * 1.15)) / ftp;
+    parserCtx.mapRatio = (opts.mapWatts || (typeof document !== 'undefined' && byId('mapPctInput') ? getMapWatts(ftp) : ftp * DEFAULT_MAP_PCT / 100)) / ftp;
     parserCtx.sprintWatts = opts.sprintWatts || (typeof document !== 'undefined' && byId('sprintRefInput') ? getSprintRefWatts(ftp) : Math.round(ftp * 2.8));
     const skipped = Array.isArray(opts.skipped) ? opts.skipped : [];
     const rawLines = joinWrappedLines(String(rawText || '').split(/\r?\n|\r/).map((l) => l.trim()).filter(Boolean));
@@ -3365,7 +3371,7 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
     renderPowerGraph();
     renderTimeline();
     updateWorkoutHUD();
-    log(`Targets recalculated (FTP ${ftp}W, MAP ${getMapWatts(ftp)}W, sprint ref ${getSprintRefWatts(ftp)}W); workout position kept.`);
+    log(`Targets recalculated (FTP ${ftp}W, MAP ${getMapPct()}% = ${getMapWatts(ftp)}W, sprint ref ${getSprintRefWatts(ftp)}W); workout position kept.`);
   }
 
   function escapeHtml(text) {
@@ -4739,7 +4745,7 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
 
   // --- SETTINGS PERSISTENCE ---
   const PERSISTED_INPUTS = [
-    'ftpInput', 'mapInput', 'sprintRefInput', 'gearModel', 'stepSize', 'geoStep', 'geoBase',
+    'ftpInput', 'mapPctInput', 'sprintRefInput', 'gearModel', 'stepSize', 'geoStep', 'geoBase',
     'sprintGearInput', 'vo2GearInput', 'doubleJump', 'controlMode', 'coachInput', 'workoutName', 'autoSprintToggle', 'autoRampToggle'
   ];
 
@@ -4774,6 +4780,13 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
         const before = gearParams();
         geoStep.value = '3';
         convertGearsTo(gearParams(), before);
+        saveSettings();
+      }
+      // MAP used to be saved in watts: a custom MAP becomes its percentage of the saved FTP once
+      const mapPct = byId('mapPctInput');
+      if (mapPct && typeof data.mapPctInput !== 'string') {
+        const oldWatts = parseFloat(data.mapInput), ftp = parseFloat(data.ftpInput) || 300;
+        if (oldWatts > 0) mapPct.value = String(Math.min(200, Math.max(100, Math.round(oldWatts / ftp * 100))));
         saveSettings();
       }
       const sprintInput = byId('sprintGearInput');
@@ -6284,7 +6297,7 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
     if (wattsCard) wattsCard.addEventListener('keydown', (e) => {
       if (e.key === 'Enter') togglePowerTileMain();
     });
-    for (const id of ['ftpInput', 'mapInput', 'sprintRefInput']) {
+    for (const id of ['ftpInput', 'mapPctInput', 'sprintRefInput']) {
       const el = byId(id);
       if (el) el.addEventListener('change', recalibrateTargets);
     }
