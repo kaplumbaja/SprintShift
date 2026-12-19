@@ -15,7 +15,7 @@ const scripts = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => m
 let appJs = scripts[scripts.length - 1];
 const HOOK = '  if (document.readyState';
 if (!appJs.includes(HOOK)) throw new Error('Could not find the init hook in sprintshift.html');
-appJs = appJs.replace(HOOK, `  globalThis.__app = { state, guardLowMacroGears, applyCadence, toggleWorkoutTimer, restoreSession, applyJump, stravaNewPart, lapFromRecords, jumpToBlock, shiftGear, currentTargetRpe, rpeDescription, getRideClockSec, getRideTotalSec, pausedSecondTick, updateCurveCache, getGraphScale, sameLoadGear, rampWattsAt, getActiveErgBlock, rpeNumberColor, toggleSprintMode, resumeErg, toggleErg, workoutSecondTick, getPlanRemainingSec, handleClickButtons, buildBlocksFromText, recordTelemetryTick, virtualSteadySpeedMps, nextVirtualSpeedMps, finalizeCurrentLap, buildFitBinary, upsertWorkout, workoutFileName, workoutNameFromFile, buildWorkoutBackup, parseWorkoutBackup, mergeWorkoutBackup, stravaActivityTitle, rampZoneSlices, guessWorkoutType, surveyFacts, defaultSurveyAnswers, buildSurveyText, sprintFaded, riseFacts, effortLength, logRpeRise, stravaDescription, stravaAuthorizeUrl, parseStravaCallback, stravaScopeOk, stravaDuplicateId, validStravaAppDetails, stravaRideUploaded, closeConfirm };\n${HOOK}`);
+appJs = appJs.replace(HOOK, `  globalThis.__app = { state, guardLowMacroGears, applyCadence, toggleWorkoutTimer, restoreSession, applyJump, stravaNewPart, lapFromRecords, jumpToBlock, shiftGear, currentTargetRpe, rpeDescription, getRideClockSec, getRideTotalSec, pausedSecondTick, updateCurveCache, getGraphScale, sameLoadGear, rampWattsAt, getActiveErgBlock, rpeNumberColor, toggleSprintMode, resumeErg, toggleErg, workoutSecondTick, getPlanRemainingSec, handleClickButtons, buildBlocksFromText, recordTelemetryTick, virtualSteadySpeedMps, nextVirtualSpeedMps, finalizeCurrentLap, buildFitBinary, upsertWorkout, workoutFileName, workoutNameFromFile, buildWorkoutBackup, parseWorkoutBackup, mergeWorkoutBackup, stravaActivityTitle, rampZoneSlices, guessWorkoutType, surveyFacts, defaultSurveyAnswers, buildSurveyText, sprintFaded, riseFacts, effortLength, logRpeRise, stravaDescription, stravaAuthorizeUrl, parseStravaCallback, stravaScopeOk, stravaDuplicateId, validStravaAppDetails, stravaRideUploaded, closeConfirm, startBackgroundInterval };\n${HOOK}`);
 
 // --- Sandbox with a tiny DOM stub (every getElementById returns null; the app is null-safe) ---
 let nowMs = 1000;
@@ -571,6 +571,29 @@ check('FIT: distance comes from the virtual speed, not the trainer', Math.round(
 check('RPE text: a single RPE gives one description', app.rpeDescription('5'), 'Hard · stronger breathing');
 check('RPE text: a range gives both ends', app.rpeDescription('3-4'), '3: Moderate · full sentences\n4: Somewhat hard · rhythmic breathing');
 check('RPE text: a range inside one feel gives it once', app.rpeDescription('6-7'), 'Harder to very hard · few words');
+
+// --- Background timer (Zwift Click keep-alive): a Web Worker keeps the pace in hidden tabs; setInterval without one ---
+{
+  const sent = [];
+  const fakeWorkers = [];
+  class FakeWorker { constructor(url) { this.url = url; this.terminated = false; fakeWorkers.push(this); } terminate() { this.terminated = true; } }
+  Object.assign(sandbox, { Worker: FakeWorker, Blob: class { constructor(parts) { this.parts = parts; } }, URL: { createObjectURL: (b) => { sent.push(b.parts.join('')); return 'blob:test'; }, revokeObjectURL: () => {} } });
+  let calls = 0;
+  const stop = app.startBackgroundInterval(25000, () => { calls++; });
+  check('Background timer: runs in a Web Worker at the same 25 s pace', [fakeWorkers.length, sent[0]], [1, 'setInterval(function(){postMessage(0);},25000);']);
+  fakeWorkers[0].onmessage({}); fakeWorkers[0].onmessage({});
+  check('Background timer: each worker message runs the keep-alive once', calls, 2);
+  stop();
+  check('Background timer: stopping ends the worker', fakeWorkers[0].terminated, true);
+  delete sandbox.Worker; delete sandbox.Blob; delete sandbox.URL;
+  let fallbackCalls = 0;
+  const stopFallback = app.startBackgroundInterval(5, () => { fallbackCalls++; });
+  await new Promise((r) => setTimeout(r, 40));
+  stopFallback();
+  const after = fallbackCalls;
+  await new Promise((r) => setTimeout(r, 30));
+  check('Background timer: without Web Workers it falls back to setInterval, and stops', [after > 0, fallbackCalls === after], [true, true]);
+}
 
 // --- Ride end: a popup; keep riding adds a recorded free ride, finish ends the ride ---
 {
