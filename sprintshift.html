@@ -842,6 +842,7 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
     cadenceSeen: false,
     workoutRunning: false,
     endPrompt: false,    // the plan is done and the "Ride complete" popup waits for an answer
+    endMark: null,       // End question open: where the ride ends if it is answered with End (see markRideEnd)
     surveyText: null,               // the post-ride survey's text: the Strava description (null: none given)
     rpeRises: [],                   // sample indexes where the rider logged an RPE rise
     // Paused mid-ride: the ticker keeps recording the break (as a stop) so the .FIT holds it too
@@ -1894,6 +1895,54 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
     }
   }
 
+  // Ride view tiles have fixed sizes: when a tile's texts need more room than it has (a short
+  // window, a long RPE description, the RPE rise button), they shrink so nothing is cut off:
+  // first the big number (to about half), then the smaller lines, then the number again
+  function fitRideTiles() {
+    const hud = byId('rideHud');
+    if (!hud || !hud.clientHeight || !hud.querySelectorAll) return;
+    const tiles = [...hud.querySelectorAll('.rh-tile')].filter((t) => t.id !== 'rhIntervalTile');
+    tiles.forEach((t) => t.querySelectorAll('.rh-num, .rh-sub, .rh-rise').forEach((e) => { e.style.fontSize = ''; }));
+    tiles.forEach((t) => {
+      const n = t.querySelector('.rh-num');
+      if (!n || !t.clientHeight) return;
+      const subs = [...t.querySelectorAll('.rh-sub, .rh-rise')].filter((e) => e.offsetHeight);
+      const cs = getComputedStyle(t);
+      const roomW = t.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+      // Measured from the top: a centred column hides half of what overflows above the tile.
+      // The texts may reach into the tile's padding, up to 6 px from its edge.
+      t.style.justifyContent = 'flex-start';
+      const padY = parseFloat(cs.paddingTop) + parseFloat(cs.paddingBottom);
+      const over = () => (t.scrollHeight - padY) - (t.clientHeight - 12);
+      const full = parseFloat(getComputedStyle(n).fontSize);
+      let px = full;
+      const shrinkNum = (minPx) => {
+        for (let k = 0; k < 6 && px > minPx; k++) {
+          const textW = Math.max(n.scrollWidth, n.offsetWidth);
+          const next = Math.max(minPx, Math.floor(Math.min(px - Math.max(0, over()), textW > roomW + 1 ? px * roomW / textW : px)));
+          if (next >= px) break;
+          px = next;
+          n.style.fontSize = `${px}px`;
+        }
+      };
+      const floorPx = t.id === 'rhHeroTile' ? 32 : 22;
+      shrinkNum(Math.max(floorPx, Math.round(full * 0.55)));
+      for (let k = 0; k < 4 && over() > 1 && subs.length; k++) {
+        const h = subs.reduce((sum, e) => sum + e.offsetHeight, 0);
+        const f = Math.max(0.5, (h - over()) / h);
+        let moved = false;
+        subs.forEach((e) => {
+          const cur = parseFloat(getComputedStyle(e).fontSize);
+          const next = Math.max(13, Math.floor(cur * f));
+          if (next < cur) { e.style.fontSize = `${next}px`; moved = true; }
+        });
+        if (!moved) break;
+      }
+      shrinkNum(floorPx);
+      t.style.justifyContent = '';
+    });
+  }
+
   // Ride view tiles. Everything is read from state, so this can be called from any
   // place that changes a value; it does nothing while Setup view is showing.
   // Setup view during a ride: one line with the ride view's key numbers
@@ -2016,6 +2065,7 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
       }
       fitTextInBox(byId('rhNextText'), nextEl);
     }
+    fitRideTiles();
 
     const pause = byId('btnRidePause');
     const start = byId('btnWorkoutStart');
@@ -4014,7 +4064,7 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
 
   // The laps so far, with the one being ridden now
   function rideLapsSoFar() {
-    const cur = currentLapSoFar(Date.now());
+    const cur = currentLapSoFar(state.endMark ? state.endMark.endMs : Date.now());
     return cur ? state.laps.concat([cur]) : state.laps;
   }
 
@@ -4040,6 +4090,7 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
     const textEl = byId('confirmDialogText');
     if (textEl) textEl.classList.add('hidden');
     if (!survey) {
+      cutRideToEndMark(); // the survey is about the ride up to the End question
       const part = stravaNewPart(rideLapsSoFar()); // a ride already on Strava: the survey is about the new part
       const facts = part ? surveyFacts(part.laps, part.records, part.rpeRises, state.parsedBlocks) : surveyFacts(rideLapsSoFar(), state.records, state.rpeRises, state.parsedBlocks);
       const guessed = currentWorkoutType();
@@ -4559,6 +4610,7 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
   // the ride clock and the .FIT go on). After an hour the recording stops too.
   const PAUSE_RECORD_MAX_SEC = 60 * 60;
   function pausedSecondTick(tickMs) {
+    if (state.endMark && state.endMark.cut) return; // the ride has ended: nothing more is recorded
     if (++state.pauseSec > PAUSE_RECORD_MAX_SEC) {
       stopPauseRecording();
       log('Paused for an hour: recording stopped until you resume.');
@@ -4581,6 +4633,7 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
   }
 
   function workoutSecondTick(tickMs, isLive) {
+    if (state.endMark && state.endMark.cut) return; // the ride has ended: nothing more is recorded
     if (state.jumpGraceSec > 0) state.jumpGraceSec--;
     if (isStoppedPedalling()) {
       // The ride clock and recording go on; the interval timer waits until you pedal again
@@ -4598,8 +4651,8 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
       state.stoppedNow = false;
       log('Pedalling again: interval timer running.');
     }
-    if (state.endPrompt) {
-      // Plan done, popup open: every second is still recorded, the plan doesn't move on
+    if (state.endPrompt || state.endMark) {
+      // End question open: every second is still recorded (cut off again if the ride ends), the plan doesn't move on
       recordTelemetryTick(tickMs);
       return;
     }
@@ -4646,6 +4699,12 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
   }
 
   function finishWorkout(endMs) {
+    if (state.endMark) {
+      // The ride ends where the End question opened: the time spent answering it is not part of it
+      cutRideToEndMark();
+      endMs = state.endMark.endMs;
+      state.endMark = null;
+    }
     state.workoutFinished = true;
     state.endPrompt = false;
     setSprintWarning(false);
@@ -4670,6 +4729,44 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
   }
 
   // --- RIDE END ---
+  // The ride ends at the second the End question opens, not when it is answered: a 120 min plan
+  // ridden straight through is a 120:00 ride in the .FIT and on Strava, however long the question
+  // and the survey take. Until the answer the seconds are still recorded, so Continue loses nothing.
+  function markRideEnd() {
+    if (state.endMark || !state.records.length) return;
+    state.endMark = {
+      n: state.records.length,
+      lapN: state.currentLapRecords.length,
+      endMs: state.records[state.records.length - 1].timestampMs + 1000,
+      distanceM: state.totalDistanceM,
+      workJ: state.totalWorkJ,
+      speedMps: state.virtualSpeedMps,
+      stops: state.stops.map((s) => ({ ...s })),
+      cut: false
+    };
+  }
+
+  // Keep riding: the End question was answered with Continue or Cancel
+  function releaseRideEnd() {
+    state.endMark = null;
+  }
+
+  // Back to the ride as it was at the mark; from here on nothing more is recorded
+  function cutRideToEndMark() {
+    const m = state.endMark;
+    if (!m || m.cut) return;
+    m.cut = true;
+    if (state.records.length > m.n) state.records.length = m.n;
+    if (state.currentLapRecords.length > m.lapN) state.currentLapRecords.length = m.lapN;
+    state.totalDistanceM = m.distanceM;
+    state.totalWorkJ = m.workJ;
+    state.virtualSpeedMps = m.speedMps;
+    state.stops = m.stops;
+    state.stoppedNow = false;
+    state.rpeRises = state.rpeRises.filter((i) => i < m.n);
+    updateRecBadge();
+  }
+
   // An open-ended easy interval after the plan: recorded as its own lap, ends with End
   function makeFreeRideBlock(sec = 300) {
     return {
@@ -4698,6 +4795,7 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
   }
 
   function askRideEnd() {
+    markRideEnd();
     askConfirm('Ride complete', '',
       () => { if (state.endPrompt) finishWorkout(Date.now()); },
       null, { ok: 'End ride', cancel: 'Continue free ride', onCancel: keepRiding, survey: true, discard: true });
@@ -4706,6 +4804,7 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
   function keepRiding() {
     if (!state.endPrompt || state.workoutFinished) return;
     state.endPrompt = false;
+    releaseRideEnd();
     state.parsedBlocks.push(makeFreeRideBlock());
     renderTimeline();
     jumpToBlock(state.parsedBlocks.length - 1);
@@ -4780,11 +4879,12 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
       return;
     }
     const after = willAutoUploadToStrava() ? ' and uploaded to Strava' : ', ready to download as .FIT';
+    markRideEnd();
     askConfirm('End the workout now?', `The ride so far (${formatDuration(state.records.length)}) is kept${after}.`, () => {
       if (!state.records.length || state.workoutFinished) return;
       finishWorkout(Date.now());
       log('Workout ended early.');
-    }, null, { survey: true, discard: true });
+    }, null, { survey: true, discard: true, onCancel: releaseRideEnd });
   }
 
   // Restart workout: always asks first, saying what is kept and what is lost
@@ -4806,6 +4906,7 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
   function resetWorkoutTimer() {
     state.workoutFinished = false;
     state.endPrompt = false;
+    state.endMark = null;
     state.workoutRunning = false;
     stopPauseRecording();
     stopTicker();
@@ -6841,6 +6942,7 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
     });
     const confirmDlg = byId('confirmDialog');
     // Esc counts as Cancel (for the ride end: keep riding), so nothing is left waiting
+    window.addEventListener('resize', () => { if (isRideView()) fitRideTiles(); });
     if (confirmDlg) confirmDlg.addEventListener('cancel', (e) => { e.preventDefault(); if (surveyShown) surveyBack(); else closeConfirm(false); });
     const surveyEl = byId('surveyStep');
     if (surveyEl) {
