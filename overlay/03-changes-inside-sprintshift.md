@@ -39,6 +39,14 @@ window.SprintShiftOverlay = {
 | `rpeRiseAvailable`, `rpeRiseLoggedAt` (record index of the latest press, for the 3 s green tick) | `rpeRiseAvailable()`, `rpeRises` |
 | `devices`: `trainer`, `click`, `hr` (connected or not) | the existing connection state |
 
+As built (Phase 1):
+- `state()` also carries `version`, so one reading is enough to check it.
+- `interval` and `target` are `null` until a workout is loaded; `next` is `null` on the last interval.
+- `target.rpe` is `null` in ERG, and `rpeDescription` is then empty. A range comes as the app words it, one end per line (`3: Moderate …\n4: Somewhat hard …`); the helper joins them with "→".
+- `devices` is `true` only when connected (reconnecting counts as not connected). The `?demo` trainer counts as trainer and HR.
+- `run()` returns `false` when the command can't run now: `pauseToggle` while the End or "Ride complete" question waits, `end` before anything is recorded or after the ride is finished, `keepRiding` outside Plan done, `rpeRise` when not offered or paused, and any unknown command.
+- A second `end` while the End question is open leaves it as it is, so answers already given stay.
+
 The helper applies all the display rules itself (1:30, the last 10 s, the first 5 s, faint/solid) from these numbers.
 
 **`run(cmd)`** calls the app's own functions, so all of SprintShift's logic, logging and saving still happens:
