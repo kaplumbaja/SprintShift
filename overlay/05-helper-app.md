@@ -198,6 +198,8 @@ alone. If it doesn't, the rules tests run as a small test program instead, with 
   - `--raw`: the plain panel of raw numbers instead of the bar.
   - `--render <folder>`: a picture of every bar state.
   - `--check-shortcuts`: registers the ⌃⌥ shortcuts once, says which another app owns, and frees them.
+- **Reaching the hook:** Chrome runs AppleScript's `execute javascript` in an isolated world. It shares the page's elements but not its variables, so `window.SprintShiftOverlay` is invisible there. Each call therefore adds a small script element: it runs in the page, calls the hook, leaves the answer in the attribute `data-sprintshift-overlay` on `<html>`, and the bridge reads and removes it. This needs a page without a policy against inline scripts (SprintShift and github.io have none).
+- **Log:** status changes, tab scans and the bar showing or hiding go to the system log (`/usr/bin/log stream --predicate 'subsystem == "local.sprintshift.overlay"'`).
 - **Release:** `.github/workflows/overlay-release.yml` builds, tests, zips and publishes on a tag `overlay-v…`. `VERSION` from the tag goes into the app.
 
 ## Not in the first version

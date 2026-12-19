@@ -11,7 +11,19 @@ final class ChromeBridge: @unchecked Sendable {
     private var script: NSAppleScript?          // used only on `queue`
     private var tab: (window: NSAppleEventDescriptor, tab: NSAppleEventDescriptor)?  // used only on `queue`
 
-    private static let readJS = "(function(){var o=window.SprintShiftOverlay;return o?JSON.stringify(o.state()):'nohook';})()"
+    /// Chrome runs AppleScript's JavaScript in an isolated world: it shares the page's elements but
+    /// not its variables, so it can't see `window.SprintShiftOverlay`. A script element runs in the
+    /// page itself: it calls the hook and leaves the answer in an attribute, which is read and removed.
+    static func inPage(_ pageCode: String) -> String {
+        let key = "data-sprintshift-overlay"
+        let inner = "(function(){var d=document.documentElement,o=window.SprintShiftOverlay,r;"
+            + "try{r=o?(\(pageCode)):'nohook'}catch(e){r='error'}d.setAttribute('\(key)',r)})()"
+        return "(function(){var d=document.documentElement,s=document.createElement('script');"
+            + "s.textContent=\(jsString(inner));d.appendChild(s);s.remove();"
+            + "var r=d.getAttribute('\(key)');d.removeAttribute('\(key)');return r===null?'noscript':r})()"
+    }
+
+    private static let readJS = inPage("JSON.stringify(o.state())")
 
     private static let source = """
     on listTabs()
@@ -71,7 +83,7 @@ final class ChromeBridge: @unchecked Sendable {
         queue.async {
             var ok = false
             if Self.chromeIsRunning, let t = self.tab {
-                let js = "String(window.SprintShiftOverlay ? window.SprintShiftOverlay.run(\(Self.jsString(command))) : false)"
+                let js = Self.inPage("String(o.run(\(Self.jsString(command))))")
                 ok = (try? self.call("runJS", [t.window, t.tab, NSAppleEventDescriptor(string: js)]))?.stringValue == "true"
                 if command == "end" { _ = try? self.call("bringToFront", [t.window, t.tab]) }
             }
@@ -113,13 +125,18 @@ final class ChromeBridge: @unchecked Sendable {
     /// Looks through every SprintShift tab; prefers one with a ride.
     private func scanTabs() throws -> BridgeStatus {
         let list = try call("listTabs", [])
+        scanNote("SprintShift tabs in Chrome: \(list.numberOfItems)")
         guard list.numberOfItems > 0 else { return .noTab }
         var best: (tab: (NSAppleEventDescriptor, NSAppleEventDescriptor), reading: HookReading)?
         for i in 1...list.numberOfItems {
             guard let pair = list.atIndex(i), pair.numberOfItems == 2,
                   let w = pair.atIndex(1), let t = pair.atIndex(2) else { continue }
             let reading: HookReading
-            do { reading = try readTab((w, t)) } catch let e as ScriptError where e.status?.stopsHere == true { throw e } catch { continue }
+            do { reading = try readTab((w, t)) } catch let e as ScriptError where e.status?.stopsHere == true { throw e } catch {
+                if let e = error as? ScriptError { scanNote("tab \(i): error \(e.number) \(e.message)") }
+                continue
+            }
+            scanNote("tab \(i): \(reading.logText)")
             if case .state(let s) = reading, s.hasRide { best = ((w, t), reading); break }
             if best == nil || rank(reading) > rank(best!.reading) { best = ((w, t), reading) }
         }
@@ -143,7 +160,15 @@ final class ChromeBridge: @unchecked Sendable {
 
     private func readTab(_ t: (window: NSAppleEventDescriptor, tab: NSAppleEventDescriptor)) throws -> HookReading {
         let answer = try call("runJS", [t.window, t.tab, NSAppleEventDescriptor(string: Self.readJS)])
-        return HookReading.decode(answer.stringValue ?? "")
+        let reading = HookReading.decode(answer.stringValue ?? "")
+        return reading
+    }
+    private var lastScanNotes: Set<String> = []
+    /// Logs what a tab scan found, once per distinct line.
+    private func scanNote(_ text: String) {
+        guard !lastScanNotes.contains(text) else { return }
+        lastScanNotes.insert(text)
+        overlayLog.notice("scan: \(text, privacy: .public)")
     }
 
     struct ScriptError: Error {
@@ -180,7 +205,7 @@ final class ChromeBridge: @unchecked Sendable {
         return result
     }
 
-    private static func jsString(_ s: String) -> String {
+    static func jsString(_ s: String) -> String {
         let data = try? JSONSerialization.data(withJSONObject: [s])
         let arr = data.flatMap { String(data: $0, encoding: .utf8) } ?? "[\"\"]"
         return String(arr.dropFirst().dropLast())
@@ -193,6 +218,17 @@ private extension BridgeStatus {
         switch self {
         case .notPermitted, .javaScriptOff, .chromeNotRunning: return true
         default: return false
+        }
+    }
+}
+
+private extension HookReading {
+    var logText: String {
+        switch self {
+        case .state(let s): return "hook v\(s.version), phase \(s.phase.rawValue)"
+        case .hookMissing: return "no hook"
+        case .hookTooNew(let v): return "hook v\(v) (too new)"
+        case .unreadable: return "unreadable answer"
         }
     }
 }

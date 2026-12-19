@@ -1,6 +1,9 @@
 import AppKit
+import os
 import SwiftUI
 import OverlayRules
+
+let overlayLog = Logger(subsystem: "local.sprintshift.overlay", category: "bar")
 
 /// What the SwiftUI bar draws; the controller updates it.
 @MainActor
@@ -95,6 +98,7 @@ final class BarController {
     // MARK: - Readings
 
     func update(_ newStatus: BridgeStatus, stale isStale: Bool) {
+        logStatus(newStatus, stale: isStale)
         stale = isStale
         if !isStale {
             status = newStatus
@@ -113,6 +117,16 @@ final class BarController {
             }
         }
         refresh()
+    }
+
+    private var lastLogged = ""
+    /// Writes the status to the system log when it changes (read with `log show`/`log stream`).
+    private func logStatus(_ s: BridgeStatus, stale: Bool) {
+        var text = stale ? "not responding" : s.message
+        if let st = s.state { text += " · phase \(st.phase.rawValue)" }
+        guard text != lastLogged else { return }
+        lastLogged = text
+        overlayLog.notice("status: \(text, privacy: .public)")
     }
 
     var currentState: RideState? { status.state }
@@ -141,8 +155,14 @@ final class BarController {
         host.squareTop = Snapping.squareTopCorners(zone)
         if show {
             fitToContent()
-            if !panel.isVisible { placeOnScreen(); panel.orderFrontRegardless(); onChange() }
+            if !panel.isVisible {
+                placeOnScreen()
+                panel.orderFrontRegardless()
+                overlayLog.notice("bar shown at \(NSStringFromRect(self.panel.frame), privacy: .public), visible \(self.panel.isVisible), on active space \(self.panel.isOnActiveSpace)")
+                onChange()
+            }
         } else if panel.isVisible {
+            overlayLog.notice("bar hidden (Chrome in front: \(self.chromeInFront), hidden by user: \(self.hiddenByUser))")
             panel.orderOut(nil)
             hover = HoverState()
             onChange()
