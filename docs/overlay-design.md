@@ -185,15 +185,36 @@ The helper applies all the display rules itself (1:30, the last 10 s, the first 
 | Command | Calls |
 |---|---|
 | `pauseToggle` | `toggleWorkoutTimer()` |
-| `end` | Ends the ride at once, as confirming the app's End question does (`finishWorkout`). The overlay has already asked "End the ride? Yes / No". The app's end questions (survey, Discard) are then waiting in SprintShift for when the rider returns, and nothing is uploaded or discarded before that. |
-| `keepRiding` / `finishPlan` | `keepRiding()` / finishing, when the plan is done (the app's "Ride complete" question) |
+| `end` | See "Ending from the bar" below |
+| `keepRiding` | `keepRiding()`, when the plan is done (the app's "Ride complete" question) |
 | `rpeRise` | `logRpeRise()` |
 | `gearUp` / `gearDown` | `shiftGear(1)` / `shiftGear(-1)` |
 | `sprintToggle` | `toggleSprintMode()` |
 
-To decide when building `end`: today the app's End dialog holds the end questions and Discard. The hook must end the
-recording without opening a dialog behind the full-screen app, and keep those questions for the rider's return. The
-exact split between finishing and asking needs a look at `finishWorkout` and the survey code.
+### Ending from the bar (owner decision 2026-12-19)
+
+The rule: nothing is lost, and the ride always ends through SprintShift's own End dialog. That dialog holds the end
+questions, Discard, and the .FIT and Strava steps.
+
+"End the ride? Yes" on the bar does this:
+
+1. **`run('end')` in SprintShift:**
+   1. If the ride is running, pause it (`toggleWorkoutTimer()`). Pausing keeps every record; the ticker goes on recording the break, as an in-app pause does.
+   2. Save the session (`saveSession()`), so the ride survives even a crash or reload from here on.
+   3. Open the app's own End dialog (`endWorkoutEarly()`), exactly as pressing End in the app does.
+2. **The helper** then brings Chrome to the front, on the SprintShift tab (AppleScript: set that tab active, activate Chrome). The full-screen app stays in its own Space. The bar hides, because Chrome is now in front.
+3. **The rider finishes in SprintShift's own dialog:**
+   - **End ride:** finishes as usual (`finishWorkout`, .FIT, Strava upload).
+   - **Discard:** throws the ride away, with its own Yes / No.
+   - **Cancel:** leaves the ride paused with nothing lost, and Resume continues it.
+
+The plan's own end works the same way. When the plan is done, SprintShift opens its "Ride complete" question
+(`askRideEnd`), and the bar shows **Plan done**. Keep riding (`keepRiding()`) works from the bar. **End** brings Chrome
+to the front with that question already open.
+
+Tests:
+- `run('end')` while riding leaves the ride paused and saved, with every record kept and the End dialog open.
+- Cancelling that dialog changes nothing.
 
 **Tests** (tools/, with the existing suite):
 - `state()` returns every field above, for ready, riding, paused, the last interval, ERG and sprint-next.
@@ -220,4 +241,4 @@ Chrome slows timers in hidden tabs: after 5 minutes, about one wake-up a minute.
 4. **A real ride** with a full-screen video, checking:
    - the Click stays connected after 5 minutes or more;
    - the bar and buttons work without taking focus;
-   - ending from the bar leaves the end questions waiting in SprintShift.
+   - ending from the bar pauses and saves the ride, brings Chrome to the front with SprintShift's own End dialog open, and Cancel loses nothing.
