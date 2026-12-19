@@ -60,12 +60,15 @@ public struct RideState: Decodable, Sendable, Equatable {
     public var rpeRiseAvailable: Bool
     public var rpeRiseLoggedAt: Int?
     public var devices: Devices
+    /// SprintShift's ride view is open (missing from older pages)
+    public var rideView: Bool?
 
-    /// A ride exists: the bar has something to show.
+    /// A ride exists, or is about to: the bar has something to show.
     public var hasRide: Bool {
         switch phase {
         case .riding, .paused, .stopped, .endQuestion, .planDone: return true
-        case .ready, .finished: return false
+        case .ready: return rideView == true   // in the ride view, waiting for Start
+        case .finished: return false
         }
     }
 }

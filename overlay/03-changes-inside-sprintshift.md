@@ -31,6 +31,7 @@ window.SprintShiftOverlay = {
 | Field | From |
 |---|---|
 | `phase`: `ready` · `riding` · `paused` · `stopped` · `endQuestion` · `planDone` · `finished` | `workoutRunning`, `stoppedNow`, `endPrompt`, `workoutFinished`, open dialog |
+| `rideView`: the ride view is open (with `ready`, the bar shows before Start) | `isRideView()` |
 | `interval`: `index`, `count`, `timeLeftSec`, `elapsedSec`, `isFree` | `currentBlockIndex`, `parsedBlocks`, `blockTimeLeft`, `blockElapsed` |
 | `target`: `kind` (`rpe` / `erg`), `rpe`, `rpeDescription`, `watts` | `currentTargetRpe`, `rpeDescription`, `rampWattsAt`, `ergWattsNow` |
 | `gear`, `power`, `cadence`, `hr` | `gear`, `getAvg3s()`, `liveCadence`, `liveHr` |

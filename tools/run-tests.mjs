@@ -853,7 +853,7 @@ const misalignEm = (a, b) => Math.max(...columnsEm(a).map((x, i) => Math.abs(x -
 // =========================== Overlay hook ===========================
 {
   const ov = sandbox.SprintShiftOverlay;
-  const KEYS = ['version', 'phase', 'interval', 'target', 'gear', 'power', 'cadence', 'hr', 'ride', 'next', 'rpeRiseAvailable', 'rpeRiseLoggedAt', 'devices'];
+  const KEYS = ['version', 'phase', 'rideView', 'interval', 'target', 'gear', 'power', 'cadence', 'hr', 'ride', 'next', 'rpeRiseAvailable', 'rpeRiseLoggedAt', 'devices'];
   const snap = () => JSON.parse(JSON.stringify(ov.state())); // plain JSON, as the helper reads it
   // A <dialog> stub, so the End question stays open until it is answered (as in Chrome)
   const dialog = () => ({ open: false, showModal() { this.open = true; }, close() { this.open = false; }, classList: { toggle() {}, add() {}, remove() {} }, style: {}, scrollTop: 0 });
@@ -878,6 +878,11 @@ const misalignEm = (a, b) => Math.max(...columnsEm(a).map((x, i) => Math.abs(x -
   check('Overlay ready: every field is there', Object.keys(s), KEYS);
   check('Overlay ready, no workout: phase, interval, target, next', [s.phase, s.interval, s.target, s.next, s.hr, s.cadence], ['ready', null, null, null, null, 0]);
   check('Overlay ready: devices all off', s.devices, { trainer: false, click: false, hr: false });
+  const bodyClasses = sandbox.document.body.classList;
+  check('Overlay ready: rideView is false in the setup view', s.rideView, false);
+  bodyClasses.contains = (c) => c === 'ride-mode';
+  check('Overlay ready: rideView is true in the ride view', [snap().phase, snap().rideView], ['ready', true]);
+  bodyClasses.contains = () => false;
 
   // Ready with a workout loaded, then riding
   loadRide('MAIN SET\n2 min RPE 3-4\n10 sec sprint\n1 min easy\n2 min at 105% FTP erg');

@@ -31,6 +31,18 @@ import Testing
         #expect(!s.hasRide)
     }
 
+    @Test func aReadyStateInTheRideViewHasARide() {
+        let json = """
+        {"version":1,"phase":"ready","rideView":true,"interval":{"index":0,"count":16,"timeLeftSec":300,"elapsedSec":0,"isFree":false},\
+        "target":null,"gear":8,"power":0,"cadence":0,"hr":null,"ride":{"clockSec":0,"totalSec":3600},"next":null,\
+        "rpeRiseAvailable":false,"rpeRiseLoggedAt":null,"devices":{"trainer":true,"click":true,"hr":true}}
+        """
+        guard case .state(let s) = HookReading.decode(json) else { Issue.record("not decoded"); return }
+        #expect(s.hasRide)
+        #expect(BarVisibility.shows(VisibilityInputs(status: .connected(s), chromeInFront: false)))
+        #expect(!BarVisibility.shows(VisibilityInputs(status: .connected(s), chromeInFront: true)))
+    }
+
     @Test func recognisesAMissingOrNewerHook() {
         #expect(HookReading.decode("nohook") == .hookMissing)
         #expect(HookReading.decode(#"{"version":2,"phase":"somethingNew"}"#) == .hookTooNew(2))
