@@ -804,7 +804,7 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
     trainerWriteChar: null,
     clickDevice: null,
     clickWriteChar: null,
-    clickKeepAliveTimer: null,
+    clickKeepAliveTimer: null, // stops the Click keep-alive (startBackgroundInterval)
     hrDevice: null,
     hrConnected: false,
 
@@ -2299,6 +2299,21 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
     }
   }
 
+  // A repeating timer that keeps its pace while the tab is in the background. Chrome slows plain timers
+  // in hidden tabs (after 5 minutes, to about once a minute), which could drop the Zwift Click; messages
+  // from a Web Worker are not slowed. Falls back to setInterval. Returns a function that stops it.
+  function startBackgroundInterval(ms, fn) {
+    try {
+      const url = URL.createObjectURL(new Blob([`setInterval(function(){postMessage(0);},${ms});`], { type: 'text/javascript' }));
+      const worker = new Worker(url);
+      worker.onmessage = () => fn();
+      return () => { worker.terminate(); URL.revokeObjectURL(url); };
+    } catch (e) {
+      const id = setInterval(fn, ms);
+      return () => clearInterval(id);
+    }
+  }
+
   async function setupClick(device) {
     log(`Connecting to ${device.name || 'Zwift Click'}...`);
     const server = await device.gatt.connect();
@@ -2311,12 +2326,12 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
     await writeChar.writeValue(RIDE_ON);
     state.clickWriteChar = writeChar;
 
-    if (state.clickKeepAliveTimer) clearInterval(state.clickKeepAliveTimer);
-    state.clickKeepAliveTimer = setInterval(() => {
+    if (state.clickKeepAliveTimer) state.clickKeepAliveTimer();
+    state.clickKeepAliveTimer = startBackgroundInterval(25000, () => {
       if (state.clickWriteChar) {
         state.clickWriteChar.writeValue(RIDE_ON).catch(() => {});
       }
-    }, 25000);
+    });
 
     setLinkUi(links.click, 'connected', device.name || 'Click Connected');
     log('Zwift Click paired & RideOn handshake active.');
@@ -2324,7 +2339,7 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
 
   function clearClickState() {
     if (state.clickKeepAliveTimer) {
-      clearInterval(state.clickKeepAliveTimer);
+      state.clickKeepAliveTimer();
       state.clickKeepAliveTimer = null;
     }
     state.clickWriteChar = null;
