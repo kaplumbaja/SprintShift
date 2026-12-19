@@ -23,6 +23,14 @@ state · Interval `mm:ss` `n/N` · Target RPE `x` `~W` · RPE description · Gea
 - On the last interval: "LAST · finish strong".
 - Before the last 1:30, nothing about the next interval is shown.
 
+**Details settled after the concept (agreed 2026-12-19):**
+- **Free ride** (after Keep riding): "Free ride 05:12", counting up; no NEXT or LAST line.
+- **"Trainer lost" / "HR lost"** (yellow, after the state word) only for a device that was connected earlier in this ride, so riding without an HR strap never keeps the bar solid.
+- **State words:** RIDING (green), STOPPED (yellow, not pedalling), PAUSED (yellow), ENDING (yellow, SprintShift's End dialog is open), PLAN DONE (green).
+- **R ✓** shows for its 3 s even without the mouse on the bar, so a ⌃⌥R press shows it worked.
+- **End when the plan is done** goes straight to SprintShift's "Ride complete" question, without the bar's own Yes / No: nothing can be lost there.
+- **Bottom snap position:** 140 pt above the screen's bottom edge, clear of the Dock and subtitles (to be tuned on screen).
+
 ## Faint and solid
 
 | When | Look |
