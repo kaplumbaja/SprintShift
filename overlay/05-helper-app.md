@@ -185,6 +185,21 @@ The app is for this Mac only, so there's no Apple Developer account, notarisatio
 Check when starting: whether Swift's test framework (`swift test` with Swift Testing) runs with the command-line tools
 alone. If it doesn't, the rules tests run as a small test program instead, with the same checks.
 
+## As built (2026-12-19)
+
+- **Tests:** `scripts/test.sh` runs the rules tests. With only the command-line tools installed, Swift Testing is there but off the default search paths; the script adds them. On GitHub's Mac machines (with Xcode) it runs plain `swift test`.
+- **Font:** Inter is bundled (`Resources/Fonts`, SIL Open Font License) and loaded at start-up; without it the bar falls back to the system font.
+- **When problems show on the bar:**
+  - "Allow JavaScript from Apple Events" off, or the helper too old: whenever Chrome isn't in front, so setup can't be missed.
+  - Hook missing (an old SprintShift tab), permission declined, other Chrome errors: on the bar only if a ride was running; otherwise in the menu only.
+- **Display choice:** dragging the bar to a screen makes that screen the bar's screen. The menu's "Show the bar on" lists the screens when there is more than one.
+- **Switches for checking:**
+  - `--demo`: a made-up ride in the real bar, no Chrome; the buttons and shortcuts act on it.
+  - `--raw`: the plain panel of raw numbers instead of the bar.
+  - `--render <folder>`: a picture of every bar state.
+  - `--check-shortcuts`: registers the ⌃⌥ shortcuts once, says which another app owns, and frees them.
+- **Release:** `.github/workflows/overlay-release.yml` builds, tests, zips and publishes on a tag `overlay-v…`. `VERSION` from the tag goes into the app.
+
 ## Not in the first version
 
 - A settings window: the menu-bar menu is enough.

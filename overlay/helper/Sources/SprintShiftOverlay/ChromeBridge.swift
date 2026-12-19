@@ -2,31 +2,6 @@ import AppKit
 import Carbon
 import OverlayRules
 
-/// What the bridge found on its last look at Chrome.
-enum BridgeStatus: Sendable, Equatable {
-    case chromeNotRunning
-    case noTab
-    case javaScriptOff
-    case notPermitted
-    case hookMissing
-    case hookTooNew(Int)
-    case connected(RideState)
-    case failed(String)
-
-    var message: String {
-        switch self {
-        case .chromeNotRunning: return "Chrome is not running"
-        case .noTab: return "No SprintShift tab open in Chrome"
-        case .javaScriptOff: return "Turn on Chrome → View → Developer → Allow JavaScript from Apple Events"
-        case .notPermitted: return "Allow SprintShift Overlay in System Settings → Privacy & Security → Automation"
-        case .hookMissing: return "Reload SprintShift"
-        case .hookTooNew: return "Update SprintShift Overlay"
-        case .connected: return "Connected to SprintShift"
-        case .failed(let text): return "Chrome: \(text)"
-        }
-    }
-}
-
 /// The only link to SprintShift: AppleScript to Chrome, reading `SprintShiftOverlay.state()`
 /// and sending `SprintShiftOverlay.run(…)`. Every call runs on its own serial queue.
 final class ChromeBridge: @unchecked Sendable {
@@ -117,24 +92,19 @@ final class ChromeBridge: @unchecked Sendable {
     private func readNow() -> BridgeStatus {
         // A tell to Chrome would launch it: never call it when it isn't running
         guard Self.chromeIsRunning else { tab = nil; return .chromeNotRunning }
+        if let t = tab {
+            do {
+                let reading = try readTab(t)
+                if case .state = reading { return status(for: reading) }
+            } catch let e as ScriptError {
+                if let s = e.status, s.stopsHere { return s }
+            } catch {}
+            tab = nil   // closed, moved or reloaded: look again
+        }
         do {
-            if let t = tab {
-                do {
-                    let reading = try readTab(t)
-                    if case .state = reading { return status(for: reading) }
-                } catch let e as ScriptError where e.isPermissionOrSetting {
-                    throw e
-                } catch {
-                    // The tab was closed, moved or reloaded: look again below
-                }
-                tab = nil
-            }
             return try scanTabs()
         } catch let e as ScriptError {
-            if e.number == -1743 { return .notPermitted }
-            if e.isJavaScriptOff { return .javaScriptOff }
-            if e.number == -600 { tab = nil; return .chromeNotRunning }
-            return .failed(e.message)
+            return e.status ?? .noTab
         } catch {
             return .failed(error.localizedDescription)
         }
@@ -149,7 +119,7 @@ final class ChromeBridge: @unchecked Sendable {
             guard let pair = list.atIndex(i), pair.numberOfItems == 2,
                   let w = pair.atIndex(1), let t = pair.atIndex(2) else { continue }
             let reading: HookReading
-            do { reading = try readTab((w, t)) } catch let e as ScriptError where e.isPermissionOrSetting { throw e } catch { continue }
+            do { reading = try readTab((w, t)) } catch let e as ScriptError where e.status?.stopsHere == true { throw e } catch { continue }
             if case .state(let s) = reading, s.hasRide { best = ((w, t), reading); break }
             if best == nil || rank(reading) > rank(best!.reading) { best = ((w, t), reading) }
         }
@@ -179,8 +149,7 @@ final class ChromeBridge: @unchecked Sendable {
     struct ScriptError: Error {
         var number: Int
         var message: String
-        var isJavaScriptOff: Bool { message.localizedCaseInsensitiveContains("JavaScript") && message.localizedCaseInsensitiveContains("Apple") }
-        var isPermissionOrSetting: Bool { number == -1743 || isJavaScriptOff }
+        var status: BridgeStatus? { BridgeStatus.fromScriptError(number: number, message: message) }
     }
 
     private func call(_ handler: String, _ args: [NSAppleEventDescriptor]) throws -> NSAppleEventDescriptor {
@@ -215,5 +184,15 @@ final class ChromeBridge: @unchecked Sendable {
         let data = try? JSONSerialization.data(withJSONObject: [s])
         let arr = data.flatMap { String(data: $0, encoding: .utf8) } ?? "[\"\"]"
         return String(arr.dropFirst().dropLast())
+    }
+}
+
+private extension BridgeStatus {
+    /// A problem that no other tab would solve: report it as it is.
+    var stopsHere: Bool {
+        switch self {
+        case .notPermitted, .javaScriptOff, .chromeNotRunning: return true
+        default: return false
+        }
     }
 }

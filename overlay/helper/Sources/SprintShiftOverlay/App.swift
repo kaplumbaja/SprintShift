@@ -1,4 +1,5 @@
 import AppKit
+import ServiceManagement
 import SwiftUI
 import OverlayRules
 
@@ -11,8 +12,16 @@ enum OverlayApp {
             Render.run(to: URL(fileURLWithPath: args[i + 1]))
             return
         }
+        if args.contains("--check-shortcuts") {
+            // Registers the shortcuts once, says which another app owns, and frees them again
+            let keys = HotKeys()
+            keys.register()
+            for a in HotKeys.Action.allCases { print("\(keys.taken.contains(a) ? "TAKEN" : "ok   ")  \(a.title)") }
+            keys.unregister()
+            return
+        }
         let app = NSApplication.shared
-        let delegate = AppDelegate()
+        let delegate = AppDelegate(demo: args.contains("--demo"), raw: args.contains("--raw"))
         app.delegate = delegate
         app.setActivationPolicy(.accessory)   // menu bar only, no Dock icon
         withExtendedLifetime(delegate) { app.run() }
@@ -20,84 +29,196 @@ enum OverlayApp {
 }
 
 @MainActor
-final class AppDelegate: NSObject, NSApplicationDelegate {
+final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
+    private let demo: Bool
+    private let raw: Bool
     private let bridge = ChromeBridge()
-    private let model = PanelModel()
-    private var poller: Poller!
-    private var panel: BarPanel!
+    private var poller: Poller?
+    private var demoFeed: DemoFeed?
+    private var bar: BarController?
+    private let hotKeys = HotKeys()
     private var statusItem: NSStatusItem!
-    private let statusLine = NSMenuItem(title: "Starting…", action: nil, keyEquivalent: "")
-    private let alwaysShowItem = NSMenuItem(title: "Show panel while Chrome is in front", action: #selector(toggleAlwaysShow), keyEquivalent: "")
-    private var alwaysShow = false
+
+    // --raw: the plain panel from the first check
+    private let rawModel = PanelModel()
+    private var rawPanel: BarPanel?
+    private var rawStatus: BridgeStatus = .chromeNotRunning
+
+    init(demo: Bool, raw: Bool) {
+        self.demo = demo
+        self.raw = raw
+    }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        model.send = { [weak self] cmd in
-            guard let self else { return }
-            self.bridge.run(cmd) { [weak self] _ in self?.poller.refreshSoon() }
-        }
-        let host = FirstClickHostingView(rootView: RawPanelView(model: model))
-        panel = BarPanel(contentView: host)
-        placeTopCentre()
-
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         statusItem.button?.image = NSImage(systemSymbolName: "bicycle", accessibilityDescription: "SprintShift Overlay")
         let menu = NSMenu()
-        statusLine.isEnabled = false
-        menu.addItem(statusLine)
-        menu.addItem(.separator())
-        alwaysShowItem.target = self
-        menu.addItem(alwaysShowItem)
-        let open = NSMenuItem(title: "Open SprintShift", action: #selector(openSprintShift), keyEquivalent: "")
-        open.target = self
-        menu.addItem(open)
-        menu.addItem(.separator())
-        menu.addItem(NSMenuItem(title: "Quit SprintShift Overlay", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q"))
+        menu.delegate = self   // rebuilt each time it opens, so it always shows the current state
         statusItem.menu = menu
 
         NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated { self?.updateVisibility() }
+            MainActor.assumeIsolated { self?.frontAppChanged() }
         }
 
-        poller = Poller(bridge: bridge) { [weak self] status, stale in
-            guard let self else { return }
-            self.model.status = status
-            self.model.stale = stale
-            self.statusLine.title = stale ? "SprintShift not responding" : status.message
-            self.updateVisibility()
-        }
-        poller.start()   // the first look at Chrome asks macOS for permission right away
-    }
+        if raw { startRaw(); return }
 
-    private var chromeInFront: Bool {
-        NSWorkspace.shared.frontmostApplication?.bundleIdentifier == ChromeBridge.chromeBundleID
-    }
+        let bar = BarController(demo: demo)
+        self.bar = bar
+        bar.onChange = { [weak self] in self?.updateHotKeys() }
+        hotKeys.handler = { [weak self] action in self?.hotKey(action) }
 
-    private func updateVisibility() {
-        let show: Bool
-        switch model.status {
-        case .chromeNotRunning, .noTab: show = false
-        default: show = alwaysShow || !chromeInFront
-        }
-        if show {
-            panel.setContentSize(panel.contentView?.fittingSize ?? panel.frame.size)
-            panel.orderFrontRegardless()
+        if demo {
+            let feed = DemoFeed { [weak bar] status in bar?.update(status, stale: false) }
+            demoFeed = feed
+            bar.send = { [weak feed] cmd in feed?.run(cmd) }
+            feed.start()
         } else {
-            panel.orderOut(nil)
+            let poller = Poller(bridge: bridge) { [weak bar] status, stale in bar?.update(status, stale: stale) }
+            self.poller = poller
+            bar.send = { [weak self] cmd in
+                self?.bridge.run(cmd) { [weak self] _ in self?.poller?.refreshSoon() }
+            }
+            poller.start()   // the first look at Chrome asks macOS for permission right away
         }
     }
 
-    private func placeTopCentre() {
-        guard let screen = NSScreen.main else { return }
-        let size = panel.contentView?.fittingSize ?? panel.frame.size
-        let f = screen.visibleFrame
-        panel.setFrameOrigin(NSPoint(x: f.midX - size.width / 2, y: f.maxY - size.height - 8))
+    private func frontAppChanged() {
+        bar?.refresh()
+        if raw { updateRawVisibility() }
     }
 
-    @objc private func toggleAlwaysShow() {
-        alwaysShow.toggle()
-        alwaysShowItem.state = alwaysShow ? .on : .off
-        updateVisibility()
+    // MARK: - Shortcuts
+
+    /// Registered only while a ride exists.
+    private func updateHotKeys() {
+        guard let bar else { return }
+        if bar.hasRide { hotKeys.register() } else { hotKeys.unregister() }
     }
 
+    private func hotKey(_ action: HotKeys.Action) {
+        guard let bar else { return }
+        switch action {
+        case .pause: bar.command("pauseToggle")
+        case .toggleBar: bar.hiddenByUser.toggle()
+        case .gearUp: bar.command("gearUp")
+        case .gearDown: bar.command("gearDown")
+        case .sprint: bar.command("sprintToggle")
+        case .rpeRise: bar.command("rpeRise")
+        case .openSprintShift: bridge.showSprintShift()
+        }
+    }
+
+    // MARK: - Menu
+
+    func menuNeedsUpdate(_ menu: NSMenu) {
+        menu.removeAllItems()
+        let status = raw ? rawStatus : (bar?.status ?? .chromeNotRunning)
+        let line = NSMenuItem(title: demo ? "Demo ride (no Chrome)" : status.message, action: nil, keyEquivalent: "")
+        line.isEnabled = false
+        menu.addItem(line)
+        menu.addItem(.separator())
+
+        if let bar {
+            let hidden = bar.hiddenByUser
+            menu.addItem(item(hidden ? "Show bar" : "Hide bar", #selector(toggleBar), key: ""))
+            menu.addItem(item("Reset position", #selector(resetPosition)))
+            let displays = bar.displays
+            if displays.count > 1 {
+                let sub = NSMenu()
+                for d in displays {
+                    let i = item(d.name, #selector(chooseDisplay(_:)))
+                    i.representedObject = d.id
+                    i.state = d.chosen ? .on : .off
+                    sub.addItem(i)
+                }
+                let screens = NSMenuItem(title: "Show the bar on", action: nil, keyEquivalent: "")
+                screens.submenu = sub
+                menu.addItem(screens)
+            }
+        }
+        menu.addItem(item("Open SprintShift", #selector(openSprintShift)))
+        menu.addItem(.separator())
+
+        let shortcuts = NSMenu()
+        for a in HotKeys.Action.allCases {
+            let taken = hotKeys.taken.contains(a)
+            let i = NSMenuItem(title: a.title + (taken ? " (taken by another app)" : ""), action: nil, keyEquivalent: "")
+            i.isEnabled = false
+            shortcuts.addItem(i)
+        }
+        let note = NSMenuItem(title: hotKeys.isRegistered ? "Active during this ride" : "Active while a ride is running", action: nil, keyEquivalent: "")
+        note.isEnabled = false
+        shortcuts.addItem(.separator())
+        shortcuts.addItem(note)
+        let sc = NSMenuItem(title: "Shortcuts", action: nil, keyEquivalent: "")
+        sc.submenu = shortcuts
+        menu.addItem(sc)
+
+        let login = item("Start at login", #selector(toggleLogin))
+        login.state = SMAppService.mainApp.status == .enabled ? .on : .off
+        login.isEnabled = Bundle.main.bundleIdentifier != nil   // only from the installed app
+        menu.addItem(login)
+        menu.addItem(.separator())
+        menu.addItem(NSMenuItem(title: "Quit SprintShift Overlay", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q"))
+    }
+
+    private func item(_ title: String, _ action: Selector, key: String = "") -> NSMenuItem {
+        let i = NSMenuItem(title: title, action: action, keyEquivalent: key)
+        i.target = self
+        return i
+    }
+
+    @objc private func toggleBar() { bar?.hiddenByUser.toggle() }
+    @objc private func resetPosition() { bar?.resetPosition() }
     @objc private func openSprintShift() { bridge.showSprintShift() }
+    @objc private func chooseDisplay(_ sender: NSMenuItem) {
+        if let id = sender.representedObject as? String { bar?.choose(display: id) }
+    }
+
+    @objc private func toggleLogin() {
+        do {
+            if SMAppService.mainApp.status == .enabled { try SMAppService.mainApp.unregister() } else { try SMAppService.mainApp.register() }
+        } catch {
+            let alert = NSAlert()
+            alert.messageText = "Start at login could not be changed"
+            alert.informativeText = error.localizedDescription
+            alert.runModal()
+        }
+    }
+
+    // MARK: - --raw: the plain panel
+
+    private func startRaw() {
+        rawModel.send = { [weak self] cmd in
+            self?.bridge.run(cmd) { [weak self] _ in self?.poller?.refreshSoon() }
+        }
+        let panel = BarPanel(contentView: FirstClickHostingView(rootView: RawPanelView(model: rawModel)))
+        rawPanel = panel
+        if let screen = NSScreen.main {
+            let size = panel.contentView?.fittingSize ?? panel.frame.size
+            panel.setFrameOrigin(NSPoint(x: screen.visibleFrame.midX - size.width / 2, y: screen.visibleFrame.maxY - size.height - 8))
+        }
+        let poller = Poller(bridge: bridge) { [weak self] status, stale in
+            guard let self else { return }
+            self.rawStatus = status
+            self.rawModel.status = status
+            self.rawModel.stale = stale
+            self.updateRawVisibility()
+        }
+        self.poller = poller
+        poller.start()
+    }
+
+    private func updateRawVisibility() {
+        guard let panel = rawPanel else { return }
+        let chromeFront = NSWorkspace.shared.frontmostApplication?.bundleIdentifier == ChromeBridge.chromeBundleID
+        switch rawStatus {
+        case .chromeNotRunning, .noTab: panel.orderOut(nil)
+        default:
+            if chromeFront { panel.orderOut(nil) } else {
+                panel.setContentSize(panel.contentView?.fittingSize ?? panel.frame.size)
+                panel.orderFrontRegardless()
+            }
+        }
+    }
 }

@@ -16,13 +16,19 @@ mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$BIN" "$APP/Contents/MacOS/SprintShiftOverlay"
 cp Resources/Info.plist "$APP/Contents/Info.plist"
 cp -R Resources/Fonts "$APP/Contents/Resources/Fonts"
+# VERSION=1.2.3 (from a release tag) goes into the app's version
+if [ -n "${VERSION:-}" ]; then
+  plutil -replace CFBundleShortVersionString -string "$VERSION" "$APP/Contents/Info.plist"
+  plutil -replace CFBundleVersion -string "$VERSION" "$APP/Contents/Info.plist"
+fi
 
 if [ "$IDENTITY" != "-" ] && security find-identity -p codesigning | grep -q "\"$IDENTITY\""; then
   codesign --force --options runtime --entitlements Resources/Overlay.entitlements --sign "$IDENTITY" "$APP"
   echo "Signed with \"$IDENTITY\"."
 else
   codesign --force --options runtime --entitlements Resources/Overlay.entitlements --sign - "$APP"
-  echo "Signed ad hoc: no \"$IDENTITY\" certificate found. macOS will ask again for Chrome after each rebuild."
+  if [ "$IDENTITY" = "-" ]; then echo "Signed ad hoc."
+  else echo "Signed ad hoc: no \"$IDENTITY\" certificate found. macOS will ask again for Chrome after each rebuild."; fi
 fi
 codesign --verify --strict "$APP"
 echo "Built $APP"
