@@ -25,8 +25,15 @@
     #setupRideLine .srl-dim { color: #64748b; }
     #setupRideLine .srl-state { font-size: 0.75rem; font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase; color: #34d399; }
     #setupRideLine.srl-paused .srl-state { color: #fbbf24; }
-    #setupRideLine .srl-total { margin-left: auto; }
+    /* Metrics that don't fit drop out whole (wrapped onto a hidden second row); time and buttons always stay */
+    #setupRideLine .srl-metrics { flex: 1 1 auto; min-width: 0; height: 1.25rem; overflow: hidden; display: flex; flex-wrap: wrap; align-items: center; column-gap: 1.5rem; }
+    #setupRideLine .srl-right { flex: 0 0 auto; display: flex; align-items: center; gap: 0.5rem; }
+    #setupRideLine .srl-right b { margin-right: 0.5rem; }
     #setupRideLine.hidden { display: none; }
+    #setupRideLine .srl-btn { margin: -0.3rem 0; padding: 0.2rem 0.75rem; border-radius: 0.6rem; background: #1e293b; border: 1px solid #334155; color: #e2e8f0; font-size: 0.75rem; font-weight: 700; line-height: 1.1rem; cursor: pointer; transition: background-color .15s; }
+    #setupRideLine .srl-btn:hover { background: #334155; }
+    #setupRideLine .srl-end { color: #fda4af; }
+    #setupRideLine .srl-end:hover { background: rgba(76, 5, 25, 0.6); }
     .settings-summary::-webkit-details-marker { display: none; }
     /* Ride view: Target RPE as the hero in the middle; interval and gear on the left,
        power (with cadence) and heart rate on the right, as in the setup view; the graph takes the remaining height. */
@@ -128,6 +135,10 @@
     .jump-ok:hover { background: #10b981; }
     .jump-cancel { background: #1e293b; color: #cbd5e1; border: 1px solid #334155; }
     .jump-cancel:hover { background: #334155; }
+    .jump-ok.danger { background: #be123c; }
+    .jump-ok.danger:hover { background: #e11d48; }
+    .jump-discard { margin-right: auto; background: none; border: 1px solid #9f1239; color: #fda4af; font-weight: 700; font-size: 1rem; border-radius: 0.75rem; padding: 0.7rem 1.2rem; cursor: pointer; }
+    .jump-discard:hover { background: rgba(159, 18, 57, 0.25); color: #fecdd3; }
     .rh-rise { margin-top: 0.7rem; font-size: clamp(0.9rem, min(1.3vw, 2.4vh), 1.25rem); font-weight: 700; color: #e2e8f0; background: #1e293b; border: 1px solid #475569; border-radius: 0.75rem; padding: 0.35rem 1.1rem; cursor: pointer; }
     .rh-rise:hover { background: #334155; }
     .rh-rise.logged { background: #065f46; border-color: #10b981; color: #ecfdf5; }
@@ -344,6 +355,7 @@
         </div>
       </div>
       <div id="confirmActions" class="strava-actions">
+        <button id="btnConfirmDiscard" type="button" class="jump-discard hidden">Discard ride</button>
         <button id="btnConfirmOk" type="button" class="jump-ok">OK</button>
         <button id="btnConfirmCancel" type="button" class="jump-cancel">Cancel</button>
       </div>
@@ -521,6 +533,7 @@
     <!-- Visual Workout Power Profile & Zone Graph -->
     <!-- One-line ride summary in the setup view, only while a ride is going (filled by renderSetupRideLine) -->
     <div id="setupRideLine" class="setup-only hidden" role="status">
+      <div class="srl-metrics">
       <span id="srlState" class="srl-state">Riding</span>
       <span>Interval <b id="srlTimer">00:00</b> <span id="srlBlock" class="srl-dim">0/0</span></span>
       <span id="srlTarget"><b>—</b></span>
@@ -528,7 +541,12 @@
       <span><b id="srlPower">0</b> W</span>
       <span><b id="srlCad">0</b> rpm</span>
       <span><b id="srlHr">—</b> bpm</span>
-      <span class="srl-total"><b id="srlTotal">00:00 / 00:00</b></span>
+      </div>
+      <div class="srl-right">
+        <b id="srlTotal">00:00 / 00:00</b>
+        <button id="btnSrlPause" type="button" class="srl-btn" title="Pause / resume the workout">Pause</button>
+        <button id="btnSrlEnd" type="button" class="srl-btn srl-end" title="End the workout now">End</button>
+      </div>
     </div>
 
     <section id="graphSection" class="bg-slate-900 border border-slate-800 rounded-2xl p-4 sm:p-5 shadow-lg">
@@ -1898,6 +1916,7 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
     setText('srlCad', String(state.liveCadence || 0));
     setText('srlHr', state.liveHr ? String(state.liveHr) : '—');
     setText('srlTotal', `${formatDuration(getRideClockSec())} / ${formatDuration(getRideTotalSec())}`);
+    setText('btnSrlPause', state.workoutRunning ? 'Pause' : 'Resume');
   }
 
   function renderRideHud() {
@@ -3919,6 +3938,7 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
   let surveyShown = false;
   let confirmShown = { title: '', text: '' }; // what Back in the survey goes back to
   // jump: a graph-jump target, which shows the nudge buttons
+  let lastConfirm = null; // the question showing, so No in the discard question can go back to it
   function askConfirm(title, text, onOk, jump, opts = {}) {
     const dlg = byId('confirmDialog');
     if (!dlg || typeof dlg.showModal !== 'function') {
@@ -3932,7 +3952,12 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
     pendingCancel = opts.onCancel || null;
     pendingJump = jump || null;
     pendingSurvey = !!opts.survey;
+    lastConfirm = { title, text, onOk, jump, opts };
     showSurveyStep(false);
+    const discardBtn = byId('btnConfirmDiscard');
+    if (discardBtn) discardBtn.classList.toggle('hidden', !opts.discard);
+    const okBtn = byId('btnConfirmOk');
+    if (okBtn) okBtn.classList.toggle('danger', !!opts.danger);
     setText('btnConfirmOk', opts.ok || 'OK');
     setText('btnConfirmCancel', opts.cancel || 'Cancel');
     const nudge = byId('jumpNudge');
@@ -4643,10 +4668,29 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
     };
   }
 
+  // Discard ride (from the End questions): asks again, then throws the ride away. No goes back.
+  function askDiscardRide() {
+    const back = lastConfirm;
+    if (!back || !state.records.length) return;
+    survey = null;
+    askConfirm('Discard this ride?',
+      `The ride (${formatDuration(state.records.length)}) is not saved, not downloaded as .FIT and not uploaded to Strava. This can't be undone.`,
+      discardRide, null,
+      { ok: 'Yes, discard', cancel: 'No', danger: true, onCancel: () => askConfirm(back.title, back.text, back.onOk, back.jump, back.opts) });
+  }
+
+  function discardRide() {
+    const sec = state.records.length;
+    state.exportedSinceLastChange = true; // nothing left to warn about on leaving the page
+    resetWorkoutTimer();
+    if (isRideView()) setRideView(false);
+    log(`Ride discarded (${formatDuration(sec)}): not saved and not uploaded.`);
+  }
+
   function askRideEnd() {
     askConfirm('Ride complete', '',
       () => { if (state.endPrompt) finishWorkout(Date.now()); },
-      null, { ok: 'End ride', cancel: 'Continue free ride', onCancel: keepRiding, survey: true });
+      null, { ok: 'End ride', cancel: 'Continue free ride', onCancel: keepRiding, survey: true, discard: true });
   }
 
   function keepRiding() {
@@ -4730,7 +4774,7 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
       if (!state.records.length || state.workoutFinished) return;
       finishWorkout(Date.now());
       log('Workout ended early.');
-    }, null, { survey: true });
+    }, null, { survey: true, discard: true });
   }
 
   // Restart workout: always asks first, saying what is kept and what is lost
@@ -6627,6 +6671,7 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
       ['btnBtInfoClose', closeBtInfo],
       ['btnConfirmOk', () => closeConfirm(true)],
       ['btnConfirmCancel', () => closeConfirm(false)],
+      ['btnConfirmDiscard', askDiscardRide],
       ['btnSurveySave', saveSurvey],
       ['btnSurveyBack', surveyBack],
       ['btnRpeRise', logRpeRise],
@@ -6634,6 +6679,8 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
       ['btnRideView', () => setRideView(true)],
       ['btnSetupView', () => setRideView(false)],
       ['btnRidePause', toggleWorkoutTimer],
+      ['btnSrlPause', toggleWorkoutTimer],
+      ['btnSrlEnd', endWorkoutEarly],
       ['wattsCard', togglePowerTileMain],
       ['btnRecoverRestore', restoreSession],
       ['btnRecoverExport', () => { if (restoreSession()) downloadFitFile(); }],
