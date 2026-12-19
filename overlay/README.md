@@ -20,6 +20,7 @@ A new, separate feature. It shows SprintShift's ride bar on top of another app r
 | 2 | [How it works](02-how-it-works.md) | Why Chrome alone can't do it, the small Mac helper app, and how it talks to SprintShift |
 | 3 | [Changes inside SprintShift](03-changes-inside-sprintshift.md) | The one change to the main app (the overlay hook), including ending a ride from the bar |
 | 4 | [Build order and tests](04-build-order-and-tests.md) | The steps to build it, and how each step is checked |
+| 5 | [The helper app](05-helper-app.md) | How the Mac helper is built: its parts, window, shortcuts, placement, installing, signing and testing |
 
 Mockups are in [`mockups/`](mockups/):
 - Images 01–04 show the final design.
