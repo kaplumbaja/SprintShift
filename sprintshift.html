@@ -19,6 +19,14 @@
     body.ride-mode .setup-only { display: none !important; }
     body:not(.ride-mode) .ride-only { display: none !important; }
     .settings-summary { list-style: none; }
+    /* Setup view while riding: the key numbers in one line, as tall as a collapsed settings bar */
+    #setupRideLine { display: flex; align-items: center; gap: 0.6rem 1.5rem; padding: 0.85rem 1.25rem; background: #0f172a; border: 1px solid #1e293b; border-radius: 1rem; font-size: 0.875rem; line-height: 1.25rem; color: #94a3b8; white-space: nowrap; overflow: hidden; font-variant-numeric: tabular-nums; }
+    #setupRideLine b { color: #f1f5f9; font-weight: 800; }
+    #setupRideLine .srl-dim { color: #64748b; }
+    #setupRideLine .srl-state { font-size: 0.75rem; font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase; color: #34d399; }
+    #setupRideLine.srl-paused .srl-state { color: #fbbf24; }
+    #setupRideLine .srl-total { margin-left: auto; }
+    #setupRideLine.hidden { display: none; }
     .settings-summary::-webkit-details-marker { display: none; }
     /* Ride view: Target RPE as the hero in the middle; interval and gear on the left,
        power (with cadence) and heart rate on the right, as in the setup view; the graph takes the remaining height. */
@@ -511,6 +519,18 @@
     </div>
 
     <!-- Visual Workout Power Profile & Zone Graph -->
+    <!-- One-line ride summary in the setup view, only while a ride is going (filled by renderSetupRideLine) -->
+    <div id="setupRideLine" class="setup-only hidden" role="status">
+      <span id="srlState" class="srl-state">Riding</span>
+      <span>Interval <b id="srlTimer">00:00</b> <span id="srlBlock" class="srl-dim">0/0</span></span>
+      <span id="srlTarget"><b>—</b></span>
+      <span>Gear <b id="srlGear">0</b></span>
+      <span><b id="srlPower">0</b> W</span>
+      <span><b id="srlCad">0</b> rpm</span>
+      <span><b id="srlHr">—</b> bpm</span>
+      <span class="srl-total"><b id="srlTotal">00:00 / 00:00</b></span>
+    </div>
+
     <section id="graphSection" class="bg-slate-900 border border-slate-800 rounded-2xl p-4 sm:p-5 shadow-lg">
       <div id="graphHeader" class="flex flex-wrap items-center justify-between gap-2 mb-3">
         <div class="flex flex-wrap items-center gap-2.5">
@@ -1855,8 +1875,33 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
 
   // Ride view tiles. Everything is read from state, so this can be called from any
   // place that changes a value; it does nothing while Setup view is showing.
+  // Setup view during a ride: one line with the ride view's key numbers
+  function renderSetupRideLine() {
+    const line = byId('setupRideLine');
+    if (!line) return;
+    const riding = state.workoutRunning || (state.records.length > 0 && !state.workoutFinished);
+    line.classList.toggle('hidden', !riding);
+    if (!riding) return;
+    const blocks = state.parsedBlocks;
+    const block = blocks[state.currentBlockIndex];
+    line.classList.toggle('srl-paused', !state.workoutRunning);
+    setText('srlState', state.workoutRunning ? (state.stoppedNow ? 'Stopped' : 'Riding') : 'Paused');
+    setText('srlTimer', block ? formatDuration(block.isFree ? state.blockElapsed : state.blockTimeLeft) : '00:00');
+    setText('srlBlock', block ? `${state.currentBlockIndex + 1}/${blocks.length}` : '0/0');
+    const target = byId('srlTarget');
+    if (target) {
+      if (block && block.isErg) target.innerHTML = `ERG <b>${ergWattsNow(block)}</b> W`;
+      else target.innerHTML = `RPE <b>${(block && currentTargetRpe(block, state.blockElapsed)) || '—'}</b>`;
+    }
+    setText('srlGear', String(state.gear));
+    setText('srlPower', String(getAvg3s()));
+    setText('srlCad', String(state.liveCadence || 0));
+    setText('srlHr', state.liveHr ? String(state.liveHr) : '—');
+    setText('srlTotal', `${formatDuration(getRideClockSec())} / ${formatDuration(getRideTotalSec())}`);
+  }
+
   function renderRideHud() {
-    if (!isRideView()) return;
+    if (!isRideView()) { renderSetupRideLine(); return; }
     const blocks = state.parsedBlocks;
     const block = blocks[state.currentBlockIndex];
     const activeErg = getActiveErgBlock();
@@ -4586,6 +4631,7 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
     renderStrava();
     maybeAutoUploadToStrava();
     if (isRideView()) setRideView(false); // the ride is over: back to Setup for the .FIT and Strava
+    else renderSetupRideLine();
   }
 
   // --- RIDE END ---
