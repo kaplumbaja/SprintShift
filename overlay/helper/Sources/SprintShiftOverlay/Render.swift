@@ -20,6 +20,11 @@ enum Render {
             Shot(name: "01-faint", title: "Riding, faint, mouse elsewhere (LIT)", model: model(early)),
             Shot(name: "02-hover", title: "Mouse on the bar: R, Pause, End", model: model(early, hovering: true)),
             Shot(name: "03-last-90", title: "Last 1:30: two lines, solid", model: model(riding)),
+            Shot(name: "03b-long-next", title: "Last 1:30, long next description: cut short", model: {
+                var s = riding
+                s.next?.description = "progressive build from Zone 3 to Zone 5, stay seated, cadence 95-105, then hold the last minute at threshold with smooth breathing"
+                return model(s)
+            }()),
             Shot(name: "04-range", title: "RPE range, new interval (green, first 5 s)", model: model(DemoRide.state(at: 122))),
             Shot(name: "05-sprint-in", title: "Sprint next: SPRINT IN, countdown yellow", model: model(DemoRide.state(at: 146))),
             Shot(name: "06-erg", title: "ERG interval", model: model(DemoRide.state(at: 260))),

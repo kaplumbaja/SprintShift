@@ -63,7 +63,7 @@ struct BarView: View {
                 .font(BarStyle.font(BarStyle.fontSize, .semibold))
                 .foregroundStyle(BarStyle.color(.yellow))
         } else {
-            VStack(alignment: .leading, spacing: 9) {
+            TopLineSetsWidth(spacing: 9) {
                 HStack(spacing: BarStyle.itemGap) {
                     line(model.top, stateWord: true)
                     if let note = model.note { segmentText(Segment([Run(note, .yellow)]), tag: false) }
@@ -84,7 +84,17 @@ struct BarView: View {
                 }
                 if let second = model.second {
                     Rectangle().fill(BarStyle.border).frame(height: 1)
-                    HStack(spacing: BarStyle.itemGap) { line(second) }
+                    // Fits into the top line's width: a long description ends in "…"
+                    HStack(spacing: BarStyle.itemGap) {
+                        ForEach(Array(second.enumerated()), id: \.offset) { i, seg in
+                            if i >= 2 {
+                                segmentText(seg, tag: false, fits: true).layoutPriority(-1)
+                            } else {
+                                segmentText(seg, tag: i == 0)
+                            }
+                        }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 }
             }
         }
@@ -105,7 +115,15 @@ struct BarView: View {
         }
     }
 
-    private func segmentText(_ seg: Segment, tag: Bool) -> some View {
+    @ViewBuilder private func segmentText(_ seg: Segment, tag: Bool, fits: Bool = false) -> some View {
+        if fits {
+            styled(seg, tag: tag).monospacedDigit().lineLimit(1).truncationMode(.tail)
+        } else {
+            styled(seg, tag: tag).monospacedDigit().lineLimit(1).fixedSize()
+        }
+    }
+
+    private func styled(_ seg: Segment, tag: Bool) -> Text {
         seg.runs.reduce(Text("")) { text, run in
             var t = Text(run.text).foregroundColor(BarStyle.color(run.tone))
             if tag {
@@ -117,9 +135,6 @@ struct BarView: View {
             }
             return text + t
         }
-        .monospacedDigit()
-        .lineLimit(1)
-        .fixedSize()
     }
 
     private var divider: some View {
@@ -148,5 +163,29 @@ struct BarButtonStyle: ButtonStyle {
             .overlay(RoundedRectangle(cornerRadius: 9.6)
                 .strokeBorder(done ? BarStyle.color(0x34d399) : end ? BarStyle.color(0x9f1239) : BarStyle.divider, lineWidth: 1))
             .contentShape(Rectangle())
+    }
+}
+
+/// Lines one under the other, as wide as the first: the lines below fit into its width.
+struct TopLineSetsWidth: Layout {
+    var spacing: CGFloat
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        guard let first = subviews.first else { return .zero }
+        let width = first.sizeThatFits(.unspecified).width
+        let heights = subviews.map { $0.sizeThatFits(ProposedViewSize(width: width, height: nil)).height }
+        return CGSize(width: width, height: heights.reduce(0, +) + spacing * CGFloat(max(subviews.count - 1, 0)))
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        guard let first = subviews.first else { return }
+        let width = first.sizeThatFits(.unspecified).width
+        var y = bounds.minY
+        for v in subviews {
+            let p = ProposedViewSize(width: width, height: nil)
+            let h = v.sizeThatFits(p).height
+            v.place(at: CGPoint(x: bounds.minX, y: y), proposal: p)
+            y += h + spacing
+        }
     }
 }
