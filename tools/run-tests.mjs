@@ -15,7 +15,7 @@ const scripts = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => m
 let appJs = scripts[scripts.length - 1];
 const HOOK = '  if (document.readyState';
 if (!appJs.includes(HOOK)) throw new Error('Could not find the init hook in sprintshift.html');
-appJs = appJs.replace(HOOK, `  globalThis.__app = { state, guardLowMacroGears, applyCadence, toggleWorkoutTimer, restoreSession, applyJump, stravaNewPart, lapFromRecords, jumpToBlock, shiftGear, currentTargetRpe, rpeDescription, getRideClockSec, getRideTotalSec, pausedSecondTick, updateCurveCache, getGraphScale, sameLoadGear, rampWattsAt, getActiveErgBlock, rpeNumberColor, toggleSprintMode, resumeErg, toggleErg, workoutSecondTick, getPlanRemainingSec, handleClickButtons, buildBlocksFromText, recordTelemetryTick, virtualSteadySpeedMps, nextVirtualSpeedMps, finalizeCurrentLap, buildFitBinary, upsertWorkout, workoutFileName, workoutNameFromFile, buildWorkoutBackup, parseWorkoutBackup, mergeWorkoutBackup, stravaActivityTitle, rampZoneSlices, guessWorkoutType, surveyFacts, defaultSurveyAnswers, buildSurveyText, sprintFaded, riseFacts, effortLength, logRpeRise, stravaDescription, stravaAuthorizeUrl, parseStravaCallback, stravaScopeOk, stravaDuplicateId, validStravaAppDetails, stravaRideUploaded };\n${HOOK}`);
+appJs = appJs.replace(HOOK, `  globalThis.__app = { state, guardLowMacroGears, applyCadence, toggleWorkoutTimer, restoreSession, applyJump, stravaNewPart, lapFromRecords, jumpToBlock, shiftGear, currentTargetRpe, rpeDescription, getRideClockSec, getRideTotalSec, pausedSecondTick, updateCurveCache, getGraphScale, sameLoadGear, rampWattsAt, getActiveErgBlock, rpeNumberColor, toggleSprintMode, resumeErg, toggleErg, workoutSecondTick, getPlanRemainingSec, handleClickButtons, buildBlocksFromText, recordTelemetryTick, virtualSteadySpeedMps, nextVirtualSpeedMps, finalizeCurrentLap, buildFitBinary, upsertWorkout, workoutFileName, workoutNameFromFile, buildWorkoutBackup, parseWorkoutBackup, mergeWorkoutBackup, stravaActivityTitle, rampZoneSlices, guessWorkoutType, surveyFacts, defaultSurveyAnswers, buildSurveyText, sprintFaded, riseFacts, effortLength, logRpeRise, stravaDescription, stravaAuthorizeUrl, parseStravaCallback, stravaScopeOk, stravaDuplicateId, validStravaAppDetails, stravaRideUploaded, closeConfirm };\n${HOOK}`);
 
 // --- Sandbox with a tiny DOM stub (every getElementById returns null; the app is null-safe) ---
 let nowMs = 1000;
@@ -593,6 +593,26 @@ check('RPE text: a range inside one feel gives it once', app.rpeDescription('6-7
   confirmAnswer = true;                          // "Finish ride"
   startRide(); tick(120);
   check('Ride end: finish ends the ride at the plan end', [state.workoutFinished, state.records.length, state.parsedBlocks.length], [true, 120, 2]);
+  state.workoutRunning = false; state.workoutFinished = false; state.parsedBlocks = [];
+
+  // The ride ends when the End question opens: the time spent on it and the survey is not recorded
+  const cls = { toggle() {}, add() {}, remove() {}, contains: () => false };
+  testEls.confirmDialog = { open: false, classList: cls, showModal() { this.open = true; }, close() { this.open = false; }, addEventListener() {} };
+  startRide(); state.rpeRises = []; tick(120);
+  check('Ride end mark: the question opens at the plan end', [testEls.confirmDialog.open, state.endPrompt, state.records.length], [true, true, 120]);
+  tick(90);                                      // reading the question
+  app.closeConfirm(true);                        // End ride: on to the survey
+  tick(200);                                     // filling in the survey
+  check('Ride end mark: the survey sees the ride as it ended', [state.records.length, app.getRideClockSec()], [120, 120]);
+  app.closeConfirm(true);                        // survey saved
+  const lapSec = state.laps.reduce((sum, l) => sum + (l.timestampMs - l.startTimeMs) / 1000, 0);
+  check('Ride end mark: 120 s plan is a 120 s ride (records, laps, distance)', [state.workoutFinished, state.records.length, lapSec, state.totalDistanceM === state.records[119].distanceM, state.endMark], [true, 120, 120, true, null]);
+  startRide(); state.rpeRises = []; tick(120);
+  tick(30);                                      // thinking, then Continue free ride
+  app.closeConfirm(false);
+  tick(10);
+  check('Ride end mark: Continue keeps every second', [state.workoutFinished, state.records.length, state.endMark, state.currentBlockIndex], [false, 160, null, 2]);
+  delete testEls.confirmDialog;
   state.workoutRunning = false; state.workoutFinished = false; state.parsedBlocks = [];
 }
 
