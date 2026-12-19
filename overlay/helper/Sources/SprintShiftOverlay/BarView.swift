@@ -17,6 +17,11 @@ enum BarStyle {
     static let padV: CGFloat = 13.6               // 0.85rem
     static let radius: CGFloat = 16               // 1rem
 
+    /// Inter when it loaded, else the system font.
+    static func font(_ size: CGFloat, _ weight: Font.Weight) -> Font {
+        Fonts.interLoaded ? Font.custom(Fonts.family, fixedSize: size).weight(weight) : .system(size: size, weight: weight)
+    }
+
     static func color(_ tone: Tone) -> Color {
         switch tone {
         case .label: return color(0xcbd5e1)
@@ -53,7 +58,7 @@ struct BarView: View {
     @ViewBuilder private var content: some View {
         if let message = model.message {
             Text(message)
-                .font(.system(size: BarStyle.fontSize, weight: .semibold))
+                .font(BarStyle.font(BarStyle.fontSize, .semibold))
                 .foregroundStyle(BarStyle.color(.yellow))
         } else {
             VStack(alignment: .leading, spacing: 9) {
@@ -68,7 +73,7 @@ struct BarView: View {
                         divider
                         HStack(spacing: 8) {
                             if let q = model.question {
-                                Text(q).font(.system(size: BarStyle.fontSize, weight: .heavy)).foregroundStyle(.white)
+                                Text(q).font(BarStyle.font(BarStyle.fontSize, .heavy)).foregroundStyle(.white)
                                     .padding(.trailing, 8)
                             }
                             ForEach(Array(model.buttons.enumerated()), id: \.offset) { _, b in button(b) }
@@ -94,11 +99,11 @@ struct BarView: View {
         seg.runs.reduce(Text("")) { text, run in
             var t = Text(run.text).foregroundColor(BarStyle.color(run.tone))
             if tag {
-                t = t.font(.system(size: BarStyle.tagSize, weight: .heavy)).tracking(0.72)
+                t = t.font(BarStyle.font(BarStyle.tagSize, .heavy)).tracking(0.72)
             } else if run.tone == .label {
-                t = t.font(.system(size: BarStyle.fontSize, weight: .regular))
+                t = t.font(BarStyle.font(BarStyle.fontSize, .regular))
             } else {
-                t = t.font(.system(size: BarStyle.fontSize, weight: .heavy))
+                t = t.font(BarStyle.font(BarStyle.fontSize, .heavy))
             }
             return text + t
         }
@@ -124,7 +129,7 @@ struct BarButtonStyle: ButtonStyle {
         let done = kind == .rpeRiseDone
         let end = kind == .endAsk || kind == .endNow
         configuration.label
-            .font(.system(size: 12, weight: .bold))
+            .font(BarStyle.font(12, .bold))
             .foregroundStyle(done ? Color.white : end ? BarStyle.color(0xfda4af) : BarStyle.color(0xe2e8f0))
             .padding(.horizontal, kind == .rpeRise || done ? 9 : 12)
             .padding(.vertical, 3.5)

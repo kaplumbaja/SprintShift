@@ -47,6 +47,7 @@ enum Render {
 
     static func run(to folder: URL) {
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        print("Font: \(Fonts.interLoaded ? "Inter (bundled)" : "system font (Inter not found)")")
         for shot in shots() {
             let view = VStack(alignment: .leading, spacing: 14) {
                 Text(shot.title).font(.system(size: 16, weight: .bold)).foregroundStyle(.black)

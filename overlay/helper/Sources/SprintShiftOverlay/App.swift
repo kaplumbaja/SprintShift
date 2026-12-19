@@ -5,6 +5,7 @@ import OverlayRules
 @main
 enum OverlayApp {
     @MainActor static func main() {
+        Fonts.load()
         let args = CommandLine.arguments
         if let i = args.firstIndex(of: "--render"), i + 1 < args.count {
             Render.run(to: URL(fileURLWithPath: args[i + 1]))
