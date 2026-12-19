@@ -124,7 +124,7 @@ final class BarController {
     /// Writes the status to the system log when it changes (read with `log show`/`log stream`).
     private func logStatus(_ s: BridgeStatus, stale: Bool) {
         var text = stale ? "not responding" : s.message
-        if let st = s.state { text += " · phase \(st.phase.rawValue)" }
+        if let st = s.state { text += " · phase \(st.phase.rawValue)" + (st.rideView == true ? " · ride view" : "") }
         guard text != lastLogged else { return }
         lastLogged = text
         overlayLog.notice("status: \(text, privacy: .public)")
@@ -138,6 +138,9 @@ final class BarController {
     private var chromeInFront: Bool {
         NSWorkspace.shared.frontmostApplication?.bundleIdentifier == ChromeBridge.chromeBundleID
     }
+
+    private var frontAppID: String { NSWorkspace.shared.frontmostApplication?.bundleIdentifier ?? "none" }
+    private var lastSpaceFix = Date.distantPast
 
     var isShowing: Bool { panel.isVisible }
 
@@ -162,8 +165,15 @@ final class BarController {
             if !panel.isVisible {
                 placeOnScreen()
                 panel.orderFrontRegardless()
-                overlayLog.notice("bar shown at \(NSStringFromRect(self.panel.frame), privacy: .public), visible \(self.panel.isVisible), on active space \(self.panel.isOnActiveSpace)")
+                overlayLog.notice("bar shown at \(NSStringFromRect(self.panel.frame), privacy: .public), visible \(self.panel.isVisible), on active space \(self.panel.isOnActiveSpace), front app \(self.frontAppID, privacy: .public)")
                 onChange()
+            } else if !panel.isOnActiveSpace, Date().timeIntervalSince(lastSpaceFix) > 1 {
+                // Shown, but left behind on another Space (a Space switch while it was ordered in):
+                // order it out and in again, so it joins the Space in front
+                lastSpaceFix = Date()
+                panel.orderOut(nil)
+                panel.orderFrontRegardless()
+                overlayLog.notice("bar was not on the active space: shown again, on active space now \(self.panel.isOnActiveSpace), front app \(self.frontAppID, privacy: .public)")
             }
         } else if panel.isVisible {
             overlayLog.notice("bar hidden (Chrome in front: \(self.chromeInFront), hidden by user: \(self.hiddenByUser))")
