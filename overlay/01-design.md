@@ -23,7 +23,7 @@ state · Interval `mm:ss` `n/N` · Target RPE `x` `~W` · RPE description · Gea
 - On the last interval: "LAST · finish strong".
 - Before the last 1:30, nothing about the next interval is shown.
 
-**Details settled after the concept (agreed 2026-12-19):**
+**Details:**
 - **Free ride** (after Keep riding): "Free ride 05:12", counting up; no NEXT or LAST line.
 - **"Trainer lost" / "HR lost"** (yellow, after the state word) only for a device that was connected earlier in this ride, so riding without an HR strap never keeps the bar solid.
 - **State words:** RIDING (green), STOPPED (yellow, not pedalling), PAUSED (yellow), ENDING (yellow, SprintShift's End dialog is open), PLAN DONE (green).
@@ -63,7 +63,7 @@ No darker greys (today's `#64748b` reaches only 3.8 : 1). Numbers and labels are
 Order at the right end of the top line: ride time │ **R** │ **Pause** **End**
 
 - **Shown only while the mouse is over the bar**, and for 1 s after it leaves. The bar turns solid while they show.
-- **In a tab, not in the bar (agreed 2026-12-19, [mockup 06](mockups/06-button-tab.png), look A):** the buttons appear in a small tab attached under the bar's right end. The bar never gets wider.
+- **In a tab, not in the bar ([mockup 06](mockups/06-button-tab.png)):** the buttons appear in a small tab attached under the bar's right end. The bar never gets wider.
   - The tab faces into the screen: below the bar when the bar is in the top half of the screen, above it in the bottom half.
   - It is square where it joins the bar and rounded on its free side, so it reads as part of the bar.
   - The "End the ride? Yes / No" question and the always-shown buttons (paused, Plan done) use the same tab.

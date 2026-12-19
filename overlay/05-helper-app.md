@@ -66,7 +66,7 @@ HotKeys ────────────────────────
   - With several SprintShift tabs open, it uses the one with a ride running.
 - **Reading:** `JSON.stringify(SprintShiftOverlay.state())` is decoded into `RideState`. It must answer within 300 ms; otherwise the reading is skipped.
 - **Commands:** `SprintShiftOverlay.run("…")` is sent once. The next reading shows the effect.
-  - For `end`, the bridge then makes the SprintShift tab active and brings Chrome to the front ([chapter 3](03-changes-inside-sprintshift.md#ending-from-the-bar-owner-decision-2026-12-19)).
+  - For `end`, the bridge then makes the SprintShift tab active and brings Chrome to the front ([chapter 3](03-changes-inside-sprintshift.md#ending-from-the-bar)).
 - **Problems it recognises, each with a clear message on the bar instead of wrong numbers:**
 
   | Situation | Bar shows |
@@ -185,7 +185,7 @@ The app is for this Mac only, so there's no Apple Developer account, notarisatio
 Check when starting: whether Swift's test framework (`swift test` with Swift Testing) runs with the command-line tools
 alone. If it doesn't, the rules tests run as a small test program instead, with the same checks.
 
-## As built (2026-12-19)
+## As built
 
 - **Tests:** `scripts/test.sh` runs the rules tests. With only the command-line tools installed, Swift Testing is there but off the default search paths; the script adds them. On GitHub's Mac machines (with Xcode) it runs plain `swift test`.
 - **Font:** Inter is bundled (`Resources/Fonts`, SIL Open Font License) and loaded at start-up; without it the bar falls back to the system font.

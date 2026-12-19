@@ -40,7 +40,7 @@ window.SprintShiftOverlay = {
 | `rpeRiseAvailable`, `rpeRiseLoggedAt` (record index of the latest press, for the 3 s green tick) | `rpeRiseAvailable()`, `rpeRises` |
 | `devices`: `trainer`, `click`, `hr` (connected or not) | the existing connection state |
 
-As built (Phase 1):
+As built:
 - `state()` also carries `version`, so one reading is enough to check it.
 - `interval` and `target` are `null` until a workout is loaded; `next` is `null` on the last interval.
 - `target.rpe` is `null` in ERG, and `rpeDescription` is then empty. A range comes as the app words it, one end per line (`3: Moderate …\n4: Somewhat hard …`); the helper joins them with "→".
@@ -61,7 +61,7 @@ The helper applies all the display rules itself (1:30, the last 10 s, the first 
 | `gearUp` / `gearDown` | `shiftGear(1)` / `shiftGear(-1)` |
 | `sprintToggle` | `toggleSprintMode()` |
 
-### Ending from the bar (owner decision 2026-12-19)
+### Ending from the bar
 
 The rule: nothing is lost, and the ride always ends through SprintShift's own End dialog. That dialog holds the end
 questions, Discard, and the .FIT and Strava steps.
