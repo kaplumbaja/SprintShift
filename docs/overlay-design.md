@@ -1,0 +1,112 @@
+# Ride bar overlay (macOS): design
+
+Status: design agreed 2026-12-19. Implementation is step 2 and not decided yet.
+
+A small always-on-top bar that shows SprintShift's ride line while another app runs in full screen on the Mac
+(a video, a browser, work). Target screen: 15-inch MacBook Air, 1710 × 1107 points.
+
+Mockups: [`overlay-design/`](overlay-design/). Images 01–04 show the final design.
+Image 05 is an earlier concept: its placement and shortcut parts still apply, but its colours and button rules do not.
+
+## Content
+
+**Top line, always shown** (same content as today's setup ride line, plus the RPE description):
+
+state · Interval `mm:ss` `n/N` · Target RPE `x` `~W` · RPE description · Gear · W · rpm · bpm · ride time `/ total`
+
+- The RPE description is the app's own wording (`rpeDescription`, `RPE_FEEL`), e.g. "Super hard · 1–3 words, fast breathing".
+- RPE range (e.g. 3–4): both ends, "Moderate → Somewhat hard".
+- ERG interval: "ERG 290 W", no RPE description.
+
+**Second line: everything about the next interval**
+
+`NEXT` · duration · RPE · `~W` · the coach's description, e.g. "NEXT 3:00 RPE 3 ~180 W easy spin, nasal breathing".
+
+- Shown during the last 1:30 of each interval. Intervals of 1:30 or shorter show it the whole time.
+- Before a sprint, the label is a pink "SPRINT IN 4s" (as the ride view's Next bar does today).
+- On the last interval: "LAST · finish strong".
+- Before the last 1:30, nothing about the next interval is shown.
+
+## Faint and solid
+
+| When | Look |
+|---|---|
+| More than 1:30 left | Faint: one line |
+| Last 1:30 | Solid: two lines |
+| Last 10 s | Solid, the countdown turns yellow |
+| First 5 s of a new interval | Solid, green border and green target |
+| R pressed (button or shortcut) | Solid for 3 s |
+| Paused, Stopped, trainer or HR lost, End question, Finished | Solid until dealt with |
+
+Faint only makes the **background** see-through (about 88 % opaque, with a blur behind it). The text is never faded.
+
+## Readability
+
+Every text colour reaches at least 8.3 : 1 contrast, even with the faint bar over a white screen:
+
+| Text | Colour | Worst case |
+|---|---|---|
+| Numbers | `#ffffff`, weight 800 | 12.6 : 1 |
+| Labels, units, descriptions, NEXT | `#cbd5e1` | 8.5 : 1 |
+| RIDING, new target (green) | `#6ee7b7` | 8.3 : 1 |
+| Countdown, last 10 s (yellow) | `#fcd34d` | 8.8 : 1 |
+| SPRINT IN (pink) | `#fecdd3` | 8.9 : 1 |
+
+No darker greys (today's `#64748b` reaches only 3.8 : 1). Numbers and labels are told apart by weight, not by dimming.
+
+## Buttons
+
+Order at the right end of the top line: ride time │ **R** │ **Pause** **End**
+
+- **Shown only while the mouse is over the bar**, and for 1 s after it leaves. The bar turns solid while they show.
+- The bar grows only on the side away from the screen edge (normally to the right), so the numbers never move under the mouse.
+- **Exceptions, always shown:**
+  - While paused: Resume and End.
+  - After End is pressed: "End the ride? Yes / No", in place of the buttons, until answered.
+- **R** logs an RPE rise (`logRpeRise`). After a press it shows "R ✓" in green for 3 s.
+  - Shown only when `rpeRiseAvailable()` is true: LIT rides, or the workout type is unknown. On HIIT and SIT rides, R and its divider are left out.
+- **Pause** becomes **Resume** while paused.
+- The bar never takes keyboard focus or full screen away from the app below.
+
+## Placement
+
+- Drag it anywhere.
+- It snaps to:
+  - the top edge, hanging from the screen with square top corners (it sits on the notch row on a MacBook);
+  - the bottom edge, above subtitles;
+  - the top left and top right corners.
+- The position is remembered for each screen. With a second display, the user chooses which screen it uses.
+- It appears when the user leaves SprintShift during a ride and hides when they return.
+
+## Shortcuts (global, from any app)
+
+The plain keys (arrows, Space, E, R, V) belong to the app in front, so the overlay uses ⌃⌥:
+
+| Action | Shortcut |
+|---|---|
+| Pause / resume | ⌃⌥ Space |
+| Show / hide the bar | ⌃⌥ B |
+| Gear up / down | ⌃⌥ ↑ / ↓ |
+| Sprint / recovery gear | ⌃⌥ S |
+| Log RPE rise | ⌃⌥ R |
+| Back to SprintShift | ⌃⌥ V |
+
+The Zwift Click works as always.
+
+## Size
+
+One size: the one in the mockups, which uses the app's own font and spacing (Inter 14 px, as the setup ride line).
+
+Measured on 1710 pt:
+- about 1090 pt (64 %) with no buttons;
+- about 1310 pt (77 %) with R, Pause and End;
+- about 1255 pt (73 %) with Pause and End only, on HIIT and SIT rides.
+
+These widths assume the longest RPE description.
+
+## Step 2 (not decided)
+
+How to build it.
+
+Known constraint: Chrome slows timers in hidden tabs (about once a minute after 5 minutes), so the ride clock must not
+depend on a visible tab.
