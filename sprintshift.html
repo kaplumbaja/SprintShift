@@ -25,6 +25,8 @@
     #setupRideLine .srl-dim { color: #64748b; }
     #setupRideLine .srl-state { font-size: 0.75rem; font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase; color: #34d399; }
     #setupRideLine.srl-paused .srl-state { color: #fbbf24; }
+    #setupRideLine.srl-idle .srl-state { color: #94a3b8; }
+    #setupRideLine .srl-btn.hidden { display: none; }
     /* Metrics that don't fit drop out whole (wrapped onto a hidden second row); time and buttons always stay */
     #setupRideLine .srl-metrics { flex: 1 1 auto; min-width: 0; height: 1.25rem; overflow: hidden; display: flex; flex-wrap: wrap; align-items: center; column-gap: 1.5rem; }
     #setupRideLine .srl-right { flex: 0 0 auto; display: flex; align-items: center; gap: 0.5rem; }
@@ -532,7 +534,7 @@
 
     <!-- Visual Workout Power Profile & Zone Graph -->
     <!-- One-line ride summary in the setup view, only while a ride is going (filled by renderSetupRideLine) -->
-    <div id="setupRideLine" class="setup-only hidden" role="status">
+    <div id="setupRideLine" class="setup-only" role="status">
       <div class="srl-metrics">
       <span id="srlState" class="srl-state">Riding</span>
       <span>Interval <b id="srlTimer">00:00</b> <span id="srlBlock" class="srl-dim">0/0</span></span>
@@ -1897,13 +1899,16 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
   function renderSetupRideLine() {
     const line = byId('setupRideLine');
     if (!line) return;
-    const riding = state.workoutRunning || (state.records.length > 0 && !state.workoutFinished);
-    line.classList.toggle('hidden', !riding);
-    if (!riding) return;
+    // Always shown in the setup view: Ready before the start, Riding / Paused during, Finished after
+    const finished = state.workoutFinished;
+    const started = state.workoutRunning || (state.records.length > 0 && !finished);
+    const phase = finished ? 'done' : !started ? 'ready' : state.workoutRunning ? 'riding' : 'paused';
     const blocks = state.parsedBlocks;
     const block = blocks[state.currentBlockIndex];
-    line.classList.toggle('srl-paused', !state.workoutRunning);
-    setText('srlState', state.workoutRunning ? (state.stoppedNow ? 'Stopped' : 'Riding') : 'Paused');
+    line.classList.toggle('hidden', false);
+    line.classList.toggle('srl-paused', phase === 'paused');
+    line.classList.toggle('srl-idle', phase === 'ready' || phase === 'done');
+    setText('srlState', { ready: 'Ready', done: 'Finished', paused: 'Paused', riding: state.stoppedNow ? 'Stopped' : 'Riding' }[phase]);
     setText('srlTimer', block ? formatDuration(block.isFree ? state.blockElapsed : state.blockTimeLeft) : '00:00');
     setText('srlBlock', block ? `${state.currentBlockIndex + 1}/${blocks.length}` : '0/0');
     const target = byId('srlTarget');
@@ -1916,7 +1921,11 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
     setText('srlCad', String(state.liveCadence || 0));
     setText('srlHr', state.liveHr ? String(state.liveHr) : '—');
     setText('srlTotal', `${formatDuration(getRideClockSec())} / ${formatDuration(getRideTotalSec())}`);
-    setText('btnSrlPause', state.workoutRunning ? 'Pause' : 'Resume');
+    setText('btnSrlPause', phase === 'riding' ? 'Pause' : phase === 'paused' ? 'Resume' : 'Start');
+    const pauseBtn = byId('btnSrlPause');
+    if (pauseBtn) pauseBtn.classList.toggle('hidden', phase === 'done'); // after the end: download or upload, or Restart workout
+    const endBtn = byId('btnSrlEnd');
+    if (endBtn) endBtn.classList.toggle('hidden', phase === 'ready' || phase === 'done');
   }
 
   function renderRideHud() {
