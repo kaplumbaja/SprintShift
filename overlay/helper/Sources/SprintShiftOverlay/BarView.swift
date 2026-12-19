@@ -38,6 +38,7 @@ struct BarView: View {
     let model: BarModel
     var squareTop = false
     var minWidth: CGFloat = 0   // the widest it has been this ride, so it never shrinks back
+    var scrollSince: Date?      // the mouse is on the bar: a cut description scrolls
     var onButton: (BarButton) -> Void = { _ in }
 
     var body: some View {
@@ -88,7 +89,8 @@ struct BarView: View {
                     HStack(spacing: BarStyle.itemGap) {
                         ForEach(Array(second.enumerated()), id: \.offset) { i, seg in
                             if i >= 2 {
-                                segmentText(seg, tag: false, fits: true).layoutPriority(-1)
+                                ScrollingText(text: styled(seg, tag: false).monospacedDigit(), since: scrollSince)
+                                    .layoutPriority(-1)
                             } else {
                                 segmentText(seg, tag: i == 0)
                             }
@@ -188,4 +190,54 @@ struct TopLineSetsWidth: Layout {
             y += h + spacing
         }
     }
+}
+
+/// One line of text in the room it gets: cut with "…" at rest, and while `since` is set,
+/// slides left until its end shows, holds there, jumps back and starts again.
+struct ScrollingText: View {
+    let text: Text
+    let since: Date?
+    @State private var fullWidth: CGFloat = 0
+
+    static let speed: CGFloat = 40          // points per second
+    static let startWait: Double = 0.6
+    static let endHold: Double = 1.5
+
+    var body: some View {
+        let base = text.lineLimit(1).truncationMode(.tail)
+        base
+            .opacity(since == nil ? 1 : 0)
+            .background(text.lineLimit(1).fixedSize().hidden()
+                .background(GeometryReader { g in Color.clear.preference(key: FullWidthKey.self, value: g.size.width) }))
+            .onPreferenceChange(FullWidthKey.self) { fullWidth = $0 }
+            .overlay(alignment: .leading) {
+                if let since {
+                    GeometryReader { g in
+                        let overflow = max(0, fullWidth - g.size.width)
+                        TimelineView(.animation(minimumInterval: 1.0 / 30, paused: overflow == 0)) { tl in
+                            text.lineLimit(1).fixedSize()
+                                .offset(x: -Self.offset(at: tl.date.timeIntervalSince(since), overflow: overflow))
+                        }
+                        .frame(width: g.size.width, alignment: .leading)
+                        .clipped()
+                    }
+                }
+            }
+    }
+
+    /// Wait, slide to the end, hold, then again from the start.
+    static func offset(at t: Double, overflow: CGFloat) -> CGFloat {
+        guard overflow > 0 else { return 0 }
+        let slide = Double(overflow / speed)
+        let cycle = startWait + slide + endHold
+        let p = t.truncatingRemainder(dividingBy: cycle)
+        if p < startWait { return 0 }
+        if p < startWait + slide { return CGFloat(p - startWait) * speed }
+        return overflow
+    }
+}
+
+private struct FullWidthKey: PreferenceKey {
+    static let defaultValue: CGFloat = 0
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = max(value, nextValue()) }
 }

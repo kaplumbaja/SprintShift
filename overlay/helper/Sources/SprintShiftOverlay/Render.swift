@@ -6,7 +6,7 @@ import OverlayRules
 /// with the mockups. No Chrome and no window needed.
 @MainActor
 enum Render {
-    struct Shot { var name: String; var title: String; var model: BarModel; var squareTop = false }
+    struct Shot { var name: String; var title: String; var model: BarModel; var squareTop = false; var scrolledFor: Double? = nil }
 
     static func shots() -> [Shot] {
         let t0 = Date(timeIntervalSince1970: 1_800_000_000)
@@ -25,6 +25,11 @@ enum Render {
                 s.next?.description = "progressive build from Zone 3 to Zone 5, stay seated, cadence 95-105, then hold the last minute at threshold with smooth breathing"
                 return model(s)
             }()),
+            Shot(name: "03c-long-next-scrolling", title: "Mouse on the bar: the long description scrolls (3 s in)", model: {
+                var s = riding
+                s.next?.description = "progressive build from Zone 3 to Zone 5, stay seated, cadence 95-105, then hold the last minute at threshold with smooth breathing"
+                return model(s, hovering: true)
+            }(), scrolledFor: 3),
             Shot(name: "04-range", title: "RPE range, new interval (green, first 5 s)", model: model(DemoRide.state(at: 122))),
             Shot(name: "05-sprint-in", title: "Sprint next: SPRINT IN, countdown yellow", model: model(DemoRide.state(at: 146))),
             Shot(name: "06-erg", title: "ERG interval", model: model(DemoRide.state(at: 260))),
@@ -56,7 +61,7 @@ enum Render {
         for shot in shots() {
             let view = VStack(alignment: .leading, spacing: 14) {
                 Text(shot.title).font(.system(size: 16, weight: .bold)).foregroundStyle(.black)
-                BarWithTab(model: shot.model, side: .below, squareTop: shot.squareTop)
+                BarWithTab(model: shot.model, side: .below, squareTop: shot.squareTop, scrollSince: shot.scrolledFor.map { Date().addingTimeInterval(-$0) })
             }
             .padding(28)
             .background(LinearGradient(colors: [.white, Color(red: 0.91, green: 0.93, blue: 0.97), Color(red: 1, green: 0.97, blue: 0.9)],

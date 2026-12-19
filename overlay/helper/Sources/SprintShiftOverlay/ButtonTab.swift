@@ -11,6 +11,7 @@ struct BarWithTab: View {
     var side: Side = .below
     var squareTop = false
     var minBarWidth: CGFloat = 0
+    var scrollSince: Date?
     var onButton: (BarButton) -> Void = { _ in }
 
     private var hasTab: Bool { model.rButton != nil || !model.buttons.isEmpty }
@@ -22,7 +23,7 @@ struct BarWithTab: View {
         bare.question = nil
         return VStack(alignment: .trailing, spacing: -1) {
             if side == .above { tabSlot }
-            BarView(model: bare, squareTop: squareTop, minWidth: minBarWidth, onButton: onButton)
+            BarView(model: bare, squareTop: squareTop, minWidth: minBarWidth, scrollSince: scrollSince, onButton: onButton)
             if side == .below { tabSlot }
         }
         .fixedSize()

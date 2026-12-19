@@ -12,6 +12,7 @@ final class BarHost: ObservableObject {
     @Published var squareTop = false
     @Published var tabSide: BarWithTab.Side = .below
     @Published var minBarWidth: CGFloat = 0
+    @Published var hoverSince: Date?
     var onButton: (BarButton) -> Void = { _ in }
     var onDrag: (_ ended: Bool) -> Void = { _ in }
 }
@@ -20,7 +21,7 @@ struct BarRoot: View {
     @ObservedObject var host: BarHost
 
     var body: some View {
-        BarWithTab(model: host.model, side: host.tabSide, squareTop: host.squareTop, minBarWidth: host.minBarWidth, onButton: host.onButton)
+        BarWithTab(model: host.model, side: host.tabSide, squareTop: host.squareTop, minBarWidth: host.minBarWidth, scrollSince: host.hoverSince, onButton: host.onButton)
             // Drag anywhere but the buttons (they take their own clicks first)
             .gesture(DragGesture(minimumDistance: 3)
                 .onChanged { _ in host.onDrag(false) }
@@ -149,6 +150,10 @@ final class BarController {
 
     func refresh() {
         let now = Date()
+        // A cut description scrolls from the moment the mouse comes onto the bar
+        let hovering = hover.active(at: now)
+        if hovering && host.hoverSince == nil { host.hoverSince = now }
+        if !hovering && host.hoverSince != nil { host.hoverSince = nil }
         let show = BarVisibility.shows(VisibilityInputs(status: status, chromeInFront: chromeInFront,
                                                         hiddenByUser: hiddenByUser, rideSeen: rideSeen, demo: demo))
         let model: BarModel
