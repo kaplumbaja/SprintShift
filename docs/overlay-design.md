@@ -104,9 +104,120 @@ Measured on 1710 pt:
 
 These widths assume the longest RPE description.
 
-## Step 2 (not decided)
+## Step 2: implementation concept (agreed 2026-12-19, not built yet)
 
-How to build it.
+### Why a native helper
 
-Known constraint: Chrome slows timers in hidden tabs (about once a minute after 5 minutes), so the ride clock must not
-depend on a visible tab.
+Chrome alone can't do this:
+- Its only floating window, Document Picture-in-Picture, stays behind other apps' macOS full-screen Spaces.
+- That window is opaque and has a title bar.
+- It can't take clicks without activating Chrome.
+- A web page gets no shortcuts while another app is in front.
+
+So the bar is a small native macOS app, the **SprintShift Overlay** helper.
+
+SprintShift itself stays the web page in Chrome, and keeps:
+- all Bluetooth;
+- workout timing;
+- FIT export;
+- Strava upload.
+
+### Architecture
+
+```
+Chrome: SprintShift (github.io or file, unchanged role)      SprintShift Overlay (Swift, menu-bar app)
+  window.SprintShiftOverlay.state()  ── read ~4×/s ──▶    draws the bar
+  window.SprintShiftOverlay.run(cmd) ◀── buttons, ⌃⌥ ──    global shortcuts, snapping, faint/solid
+                 (AppleScript: Chrome "execute javascript" in the SprintShift tab)
+```
+
+- **Link:** AppleScript `execute javascript`, run against the tab whose URL contains `sprintshift`.
+  - No WebSocket, no localhost server and no change to how SprintShift is opened.
+- **One-time setup:**
+  1. In Chrome: View → Developer → **Allow JavaScript from Apple Events**.
+  2. macOS asks once whether the helper may control Chrome.
+- **When the bar shows:** there is a SprintShift tab, a ride is running (or paused, or its end question is open), and Chrome is not the frontmost app.
+  - The helper watches the frontmost app and hides the bar when Chrome comes to the front.
+- **The helper (Swift, about 400–600 lines):**
+
+  | Part | How |
+  |---|---|
+  | Window | A non-activating `NSPanel` at floating level, with `canJoinAllSpaces` and `fullScreenAuxiliary` so it shows in other apps' full-screen Spaces |
+  | Faint background | `NSVisualEffectView` blur |
+  | Hover buttons | A tracking area on the panel. The panel takes mouse events, so no separate hover detection is needed |
+  | Shortcuts | Carbon `RegisterEventHotKey` (needs no Accessibility permission) |
+  | Saved positions | `UserDefaults`, one per display |
+  | ⌃⌥V | Activates Chrome |
+
+### Required: the overlay hook in SprintShift
+
+The helper reads SprintShift only through a small, stable interface, never through the page's element IDs or texts.
+This is part of the build, not an option. A SprintShift change can then never silently break the bar, as long as the
+hook keeps its shape.
+
+In `sprintshift.html`, inside the app's closure, add about 40–60 lines:
+
+```js
+window.SprintShiftOverlay = {
+  version: 1,
+  state() { /* returns the object below, built from `state` and the existing helpers */ },
+  run(cmd) { /* one of the commands below; returns true if it ran */ }
+};
+```
+
+**`state()`** returns plain JSON, computed from data SprintShift already has:
+
+| Field | From |
+|---|---|
+| `phase`: `ready` · `riding` · `paused` · `stopped` · `endQuestion` · `planDone` · `finished` | `workoutRunning`, `stoppedNow`, `endPrompt`, `workoutFinished`, open dialog |
+| `interval`: `index`, `count`, `timeLeftSec`, `elapsedSec`, `isFree` | `currentBlockIndex`, `parsedBlocks`, `blockTimeLeft`, `blockElapsed` |
+| `target`: `kind` (`rpe` / `erg`), `rpe`, `rpeDescription`, `watts` | `currentTargetRpe`, `rpeDescription`, `rampWattsAt`, `ergWattsNow` |
+| `gear`, `power`, `cadence`, `hr` | `gear`, `getAvg3s()`, `liveCadence`, `liveHr` |
+| `ride`: `clockSec`, `totalSec` | `getRideClockSec()`, `getRideTotalSec()` |
+| `next`: `null` on the last interval, else `durationSec`, `kind`, `rpe`, `watts`, `description`, `isSprint` | `parsedBlocks[currentBlockIndex + 1]` (as the ride view's Next bar) |
+| `rpeRiseAvailable`, `rpeRiseLoggedAt` (record index of the latest press, for the 3 s green tick) | `rpeRiseAvailable()`, `rpeRises` |
+| `devices`: `trainer`, `click`, `hr` (connected or not) | the existing connection state |
+
+The helper applies all the display rules itself (1:30, the last 10 s, the first 5 s, faint/solid) from these numbers.
+
+**`run(cmd)`** calls the app's own functions, so all of SprintShift's logic, logging and saving still happens:
+
+| Command | Calls |
+|---|---|
+| `pauseToggle` | `toggleWorkoutTimer()` |
+| `end` | Ends the ride at once, as confirming the app's End question does (`finishWorkout`). The overlay has already asked "End the ride? Yes / No". The app's end questions (survey, Discard) are then waiting in SprintShift for when the rider returns, and nothing is uploaded or discarded before that. |
+| `keepRiding` / `finishPlan` | `keepRiding()` / finishing, when the plan is done (the app's "Ride complete" question) |
+| `rpeRise` | `logRpeRise()` |
+| `gearUp` / `gearDown` | `shiftGear(1)` / `shiftGear(-1)` |
+| `sprintToggle` | `toggleSprintMode()` |
+
+To decide when building `end`: today the app's End dialog holds the end questions and Discard. The hook must end the
+recording without opening a dialog behind the full-screen app, and keep those questions for the rider's return. The
+exact split between finishing and asking needs a look at `finishWorkout` and the survey code.
+
+**Tests** (tools/, with the existing suite):
+- `state()` returns every field above, for ready, riding, paused, the last interval, ERG and sprint-next.
+- Each `run()` command has the same effect as the matching button.
+
+**Versioning:**
+- `version` goes up only when a field or command changes meaning.
+- The helper checks it. If the hook is missing or newer than the helper knows, the bar shows "Update SprintShift Overlay" or "Reload SprintShift" instead of wrong numbers.
+
+### Also in the build: background tabs
+
+Chrome slows timers in hidden tabs: after 5 minutes, about one wake-up a minute.
+- **Ride clock:** already safe. It runs from a Web Worker (`tickWorker`), and Bluetooth data arrives as events.
+- **Zwift Click keep-alive** (`clickKeepAliveTimer`, every 25 s): runs on a normal timer, so it can be slowed to once a minute. Drive it from the worker tick too, so the Click stays connected while SprintShift is behind another app.
+- Recommend adding SprintShift to Chrome's "Always keep these sites active" (Memory Saver), so the tab is never discarded.
+
+### Build order
+
+1. **SprintShift:**
+   - the overlay hook and its tests;
+   - the Click keep-alive on the worker.
+2. **Helper:** the panel showing `state()` live, with no styling yet. This proves the link and the full-screen behaviour.
+3. **Helper:** the full design above (lines, colours, faint/solid, hover buttons, snapping, shortcuts).
+4. **A real ride** with a full-screen video, checking:
+   - the Click stays connected after 5 minutes or more;
+   - the bar and buttons work without taking focus;
+   - ending from the bar leaves the end questions waiting in SprintShift.
