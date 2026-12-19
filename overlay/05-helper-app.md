@@ -1,6 +1,6 @@
 # 5. The helper app
 
-[← 4. Build order and tests](04-build-order-and-tests.md) · [Overview](README.md)
+[← 4. Build order and tests](04-build-order-and-tests.md) · Next: [6. User flow →](06-user-flow.md)
 
 How the **SprintShift Overlay** Mac app is built: its parts, how they work together, and how it is built, installed
 and tested. Concept agreed on 2026-12-19. Not built yet.
