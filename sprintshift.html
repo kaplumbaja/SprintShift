@@ -1743,6 +1743,7 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
       textEl.textContent = status === 'connected' ? (name || `${link.label} Connected`)
         : status === 'reconnecting' ? 'Reconnecting…' : link.idleText;
     }
+    link.status = status;
     const dot = status === 'connected' ? link.liveDot : status === 'reconnecting' ? 'bg-amber-400 animate-pulse' : link.idleDot;
     if (dotEl) dotEl.className = `w-2 h-2 rounded-full ${dot}`;
     // Ride view: green when connected, amber while reconnecting, red when not connected
@@ -6989,6 +6990,111 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
     }
     renderStrava();
   }
+
+  // --- OVERLAY HOOK ---
+  // A small, stable interface for the Mac overlay helper: it reads the ride with state() and
+  // presses the app's own buttons with run(). Nothing here runs unless the helper calls it.
+  // version goes up only when a field or command changes meaning.
+  function overlayEndDialogOpen() {
+    const dlg = byId('confirmDialog');
+    if (!dlg || !dlg.open || !lastConfirm) return false;
+    return !!lastConfirm.opts.survey || lastConfirm.onOk === discardRide;
+  }
+  function overlayPhase() {
+    if (state.workoutFinished) return 'finished';
+    if (state.endPrompt) return 'planDone';
+    if (overlayEndDialogOpen()) return 'endQuestion';
+    if (state.workoutRunning) return state.stoppedNow ? 'stopped' : 'riding';
+    return state.records.length ? 'paused' : 'ready';
+  }
+  function overlayState() {
+    const blocks = state.parsedBlocks;
+    const block = blocks[state.currentBlockIndex] || null;
+    const next = blocks[state.currentBlockIndex + 1] || null;
+    let target = null;
+    if (block) {
+      const rpe = block.isErg ? null : (currentTargetRpe(block, state.blockElapsed) || null);
+      target = {
+        kind: block.isErg ? 'erg' : 'rpe',
+        rpe,
+        rpeDescription: rpe ? rpeDescription(rpe) : '',
+        watts: rampWattsAt(block, state.blockElapsed)
+      };
+    }
+    const rises = state.rpeRises;
+    return {
+      version: 1,
+      phase: overlayPhase(),
+      rideView: isRideView(),
+      interval: block ? {
+        index: state.currentBlockIndex,
+        count: blocks.length,
+        timeLeftSec: state.blockTimeLeft,
+        elapsedSec: state.blockElapsed,
+        isFree: !!block.isFree
+      } : null,
+      target,
+      gear: state.gear,
+      power: getAvg3s(),
+      cadence: Math.round(state.liveCadence || 0),
+      hr: state.liveHr || null,
+      ride: { clockSec: getRideClockSec(), totalSec: getRideTotalSec() },
+      next: next ? {
+        durationSec: next.duration,
+        kind: next.isErg ? 'erg' : 'rpe',
+        rpe: next.isErg ? null : (next.targetRpe || null),
+        watts: next.targetWatts,
+        description: next.description,
+        isSprint: !!next.isSprint
+      } : null,
+      rpeRiseAvailable: rpeRiseAvailable(),
+      rpeRiseLoggedAt: rises.length ? rises[rises.length - 1] : null,
+      devices: {
+        trainer: links.trainer.status === 'connected' || !!state.demoTimerId, // the demo trainer sends power and HR
+        click: links.click.status === 'connected',
+        hr: links.hr.status === 'connected' || !!state.demoTimerId
+      }
+    };
+  }
+  // Ending from the overlay: pause (every record is kept), save, then the app's own End dialog
+  function overlayEnd() {
+    if (state.workoutFinished || !state.records.length) return false;
+    if (overlayEndDialogOpen()) return true; // already asking: the answers given so far stay
+    if (state.endPrompt) { askRideEnd(); return true; } // plan done: its own "Ride complete" question
+    if (state.workoutRunning) toggleWorkoutTimer();
+    saveSession();
+    endWorkoutEarly();
+    return true;
+  }
+  const OVERLAY_COMMANDS = {
+    pauseToggle: () => {
+      if (state.workoutFinished || state.endPrompt || overlayEndDialogOpen()) return false; // the app's dialog is waiting
+      toggleWorkoutTimer();
+      return true;
+    },
+    end: overlayEnd,
+    // As the "Continue free ride" button: the "Ride complete" question closes, the free ride starts
+    keepRiding: () => {
+      if (!state.endPrompt || state.workoutFinished) return false;
+      pendingConfirm = null;
+      pendingCancel = null;
+      closeConfirm(false);
+      keepRiding();
+      return true;
+    },
+    rpeRise: () => { const n = state.rpeRises.length; logRpeRise(); return state.rpeRises.length > n; },
+    gearUp: () => { shiftGear(1); return true; },
+    gearDown: () => { shiftGear(-1); return true; },
+    sprintToggle: () => { toggleSprintMode(); return true; }
+  };
+  window.SprintShiftOverlay = Object.freeze({
+    version: 1,
+    state: overlayState,
+    run(cmd) {
+      const fn = Object.prototype.hasOwnProperty.call(OVERLAY_COMMANDS, cmd) ? OVERLAY_COMMANDS[cmd] : null;
+      return fn ? fn() : false;
+    }
+  });
 
   if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', initApp);

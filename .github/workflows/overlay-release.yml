@@ -1,0 +1,41 @@
+# Builds SprintShift Overlay.app and publishes it on the Releases page when a tag like
+# overlay-v1.0.0 is pushed.
+name: Overlay release
+
+on:
+  push:
+    tags:
+      - "overlay-v*"
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: macos-15
+    defaults:
+      run:
+        working-directory: overlay/helper
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Rules tests
+        run: ./scripts/test.sh
+
+      - name: Build the app
+        env:
+          SIGN_IDENTITY: "-"
+        run: |
+          export VERSION="${GITHUB_REF_NAME#overlay-v}"
+          ./scripts/build-app.sh
+
+      - name: Zip
+        run: ditto -c -k --keepParent "build/SprintShift Overlay.app" "build/SprintShift-Overlay-${GITHUB_REF_NAME#overlay-v}.zip"
+
+      - name: Publish on Releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" build/SprintShift-Overlay-*.zip \
+            --title "SprintShift Overlay ${GITHUB_REF_NAME#overlay-v}" \
+            --notes "Mac helper that shows SprintShift's ride bar over other apps. Unzip, move SprintShift Overlay.app to Applications and open it. Setup: overlay/06-user-flow.md."

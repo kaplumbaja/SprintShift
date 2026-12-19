@@ -15,7 +15,7 @@ const scripts = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => m
 let appJs = scripts[scripts.length - 1];
 const HOOK = '  if (document.readyState';
 if (!appJs.includes(HOOK)) throw new Error('Could not find the init hook in sprintshift.html');
-appJs = appJs.replace(HOOK, `  globalThis.__app = { state, guardLowMacroGears, applyCadence, toggleWorkoutTimer, restoreSession, applyJump, stravaNewPart, lapFromRecords, jumpToBlock, shiftGear, currentTargetRpe, rpeDescription, getRideClockSec, getRideTotalSec, pausedSecondTick, updateCurveCache, getGraphScale, sameLoadGear, rampWattsAt, getActiveErgBlock, rpeNumberColor, toggleSprintMode, resumeErg, toggleErg, workoutSecondTick, getPlanRemainingSec, handleClickButtons, buildBlocksFromText, recordTelemetryTick, virtualSteadySpeedMps, nextVirtualSpeedMps, finalizeCurrentLap, buildFitBinary, upsertWorkout, workoutFileName, workoutNameFromFile, buildWorkoutBackup, parseWorkoutBackup, mergeWorkoutBackup, stravaActivityTitle, rampZoneSlices, guessWorkoutType, surveyFacts, defaultSurveyAnswers, buildSurveyText, sprintFaded, riseFacts, effortLength, logRpeRise, stravaDescription, stravaAuthorizeUrl, parseStravaCallback, stravaScopeOk, stravaDuplicateId, validStravaAppDetails, stravaRideUploaded, closeConfirm, startBackgroundInterval };\n${HOOK}`);
+appJs = appJs.replace(HOOK, `  globalThis.__app = { state, guardLowMacroGears, applyCadence, toggleWorkoutTimer, restoreSession, applyJump, stravaNewPart, lapFromRecords, jumpToBlock, shiftGear, currentTargetRpe, rpeDescription, getRideClockSec, getRideTotalSec, pausedSecondTick, updateCurveCache, getGraphScale, sameLoadGear, rampWattsAt, getActiveErgBlock, rpeNumberColor, toggleSprintMode, resumeErg, toggleErg, workoutSecondTick, getPlanRemainingSec, handleClickButtons, buildBlocksFromText, recordTelemetryTick, virtualSteadySpeedMps, nextVirtualSpeedMps, finalizeCurrentLap, buildFitBinary, upsertWorkout, workoutFileName, workoutNameFromFile, buildWorkoutBackup, parseWorkoutBackup, mergeWorkoutBackup, stravaActivityTitle, rampZoneSlices, guessWorkoutType, surveyFacts, defaultSurveyAnswers, buildSurveyText, sprintFaded, riseFacts, effortLength, logRpeRise, stravaDescription, stravaAuthorizeUrl, parseStravaCallback, stravaScopeOk, stravaDuplicateId, validStravaAppDetails, stravaRideUploaded, closeConfirm, startBackgroundInterval, setLinkUi, links };\n${HOOK}`);
 
 // --- Sandbox with a tiny DOM stub (every getElementById returns null; the app is null-safe) ---
 let nowMs = 1000;
@@ -891,6 +891,176 @@ const misalignEm = (a, b) => Math.max(...columnsEm(a).map((x, i) => Math.abs(x -
   const blk = { targetRpe: '3', targetWatts: 200 };
   check('Colours: RPE 3, 4 and 3-4 are all Z2', ['3', '4', '3-4'].map((r) => app.rpeNumberColor(blk, r)), ['#34d399', '#34d399', '#34d399']);
   check('Colours: RPE 5 is Z3, 8-9 Z5, sprint purple', [app.rpeNumberColor(blk, '5'), app.rpeNumberColor(blk, '8-9'), app.rpeNumberColor(blk, '10')], ['#fde047', '#f87171', '#c084fc']);
+}
+
+// =========================== Overlay hook ===========================
+{
+  const ov = sandbox.SprintShiftOverlay;
+  const KEYS = ['version', 'phase', 'rideView', 'interval', 'target', 'gear', 'power', 'cadence', 'hr', 'ride', 'next', 'rpeRiseAvailable', 'rpeRiseLoggedAt', 'devices'];
+  const snap = () => JSON.parse(JSON.stringify(ov.state())); // plain JSON, as the helper reads it
+  // A <dialog> stub, so the End question stays open until it is answered (as in Chrome)
+  const dialog = () => ({ open: false, showModal() { this.open = true; }, close() { this.open = false; }, classList: { toggle() {}, add() {}, remove() {} }, style: {}, scrollTop: 0 });
+  const rideFields = () => JSON.stringify({ records: state.records, laps: state.laps, currentLapRecords: state.currentLapRecords, stops: state.stops, rpeRises: state.rpeRises, blocks: state.parsedBlocks, i: state.currentBlockIndex, left: state.blockTimeLeft, el: state.blockElapsed, gear: state.gear });
+  let t = Date.UTC(2026, 11, 19, 8, 0, 0);
+  const tick = (n) => { for (let k = 0; k < n; k++) app.workoutSecondTick(t += 1000, false); };
+  const loadRide = (text) => {
+    state.parsedBlocks = app.buildBlocksFromText(text, 300);
+    Object.assign(state, { records: [], laps: [], currentLapRecords: [], stops: [], rpeRises: [], stoppedNow: false, totalDistanceM: 0, totalWorkJ: 0, recordingStartTime: null, currentLapStartMs: null, workoutRunning: false, pauseRecording: false, workoutFinished: false, endPrompt: false, jumpGraceSec: 0, inSprintMode: false, gear: 8, savedRecoveryGear: 8, liveWatts: 200, liveCadence: 90, liveHr: 140, cadenceSeen: true });
+    app.jumpToBlock(0);
+  };
+  const plainKeys = (o) => o && typeof o === 'object' ? Object.keys(o) : o;
+
+  check('Overlay: the hook is on window with version 1', [typeof ov, ov.version, typeof ov.state, typeof ov.run], ['object', 1, 'function', 'function']);
+  check('Overlay: the hook cannot be changed by a page script', Object.isFrozen(ov), true);
+  check('Overlay: an unknown command does nothing', [ov.run('nope'), ov.run('toString'), ov.run('__proto__')], [false, false, false]);
+
+  // Ready: no workout loaded yet
+  state.parsedBlocks = [];
+  Object.assign(state, { records: [], workoutRunning: false, workoutFinished: false, endPrompt: false, liveHr: null, liveCadence: 0 });
+  let s = snap();
+  check('Overlay ready: every field is there', Object.keys(s), KEYS);
+  check('Overlay ready, no workout: phase, interval, target, next', [s.phase, s.interval, s.target, s.next, s.hr, s.cadence], ['ready', null, null, null, null, 0]);
+  check('Overlay ready: devices all off', s.devices, { trainer: false, click: false, hr: false });
+  const bodyClasses = sandbox.document.body.classList;
+  check('Overlay ready: rideView is false in the setup view', s.rideView, false);
+  bodyClasses.contains = (c) => c === 'ride-mode';
+  check('Overlay ready: rideView is true in the ride view', [snap().phase, snap().rideView], ['ready', true]);
+  bodyClasses.contains = () => false;
+
+  // Ready with a workout loaded, then riding
+  loadRide('MAIN SET\n2 min RPE 3-4\n10 sec sprint\n1 min easy\n2 min at 105% FTP erg');
+  s = snap();
+  check('Overlay ready, workout loaded: interval 1 of 4 waits at its start', [s.phase, s.interval], ['ready', { index: 0, count: 4, timeLeftSec: 120, elapsedSec: 0, isFree: false }]);
+  check('Overlay: the nested fields have their keys', [plainKeys(s.target), plainKeys(s.ride), plainKeys(s.next)],
+    [['kind', 'rpe', 'rpeDescription', 'watts'], ['clockSec', 'totalSec'], ['durationSec', 'kind', 'rpe', 'watts', 'description', 'isSprint']]);
+  check('Overlay: an RPE range target with the app\'s own wording', [s.target.kind, s.target.rpe, s.target.rpeDescription, s.target.watts],
+    ['rpe', '3-4', app.rpeDescription('3-4'), state.parsedBlocks[0].targetWatts]);
+  check('Overlay: next is a sprint', [s.next.isSprint, s.next.durationSec, s.next.kind], [true, 10, 'rpe']);
+  ov.run('pauseToggle'); // start, as the Start / Pause button
+  check('Overlay: pauseToggle starts the ride', [state.workoutRunning, snap().phase], [true, 'riding']);
+  tick(65);
+  s = snap();
+  check('Overlay riding: interval, ride clock, gear, cadence, hr', [s.interval.timeLeftSec, s.interval.elapsedSec, s.ride.clockSec, s.ride.totalSec, s.gear, s.cadence, s.hr],
+    [55, 65, 65, 310, 8, 90, 140]);
+  check('Overlay riding: power is the 3 s average (a number)', typeof s.power, 'number');
+
+  // Stopped pedalling: the interval timer waits
+  state.liveCadence = 0;
+  tick(3);
+  s = snap();
+  check('Overlay stopped: phase, interval timer waits, ride clock runs', [s.phase, s.interval.timeLeftSec, s.ride.clockSec, s.cadence], ['stopped', 55, 68, 0]);
+  state.liveCadence = 90;
+  tick(1);
+  check('Overlay: pedalling again is riding', snap().phase, 'riding');
+
+  // Paused
+  ov.run('pauseToggle');
+  s = snap();
+  check('Overlay paused: pauseToggle pauses as the button does', [s.phase, state.workoutRunning, state.pauseRecording], ['paused', false, true]);
+  ov.run('pauseToggle');
+  check('Overlay: pauseToggle resumes', snap().phase, 'riding');
+
+  // Sprint next, ERG, last interval
+  tick(53); // 66 s done: 65 before the stop, 1 after it
+  s = snap();
+  check('Overlay: the sprint is the next interval for the last seconds', [s.interval.index, s.interval.timeLeftSec, s.next.isSprint], [0, 1, true]);
+  tick(1 + 10 + 60);
+  s = snap();
+  check('Overlay ERG: last interval, target in watts, no RPE', [s.interval.index, s.target.kind, s.target.rpe, s.target.rpeDescription, s.target.watts, s.next],
+    [3, 'erg', null, '', 315, null]);
+
+  // Commands have the same effect as the app's own buttons
+  {
+    const before = state.gear;
+    check('Overlay: gearUp / gearDown return true', [ov.run('gearUp'), ov.run('gearUp'), ov.run('gearDown')], [true, true, true]);
+    const viaHook = state.gear;
+    state.gear = before; app.shiftGear(1); app.shiftGear(1); app.shiftGear(-1);
+    check('Overlay: gearUp / gearDown shift as shiftGear does', viaHook, state.gear);
+    state.parsedBlocks.length && app.jumpToBlock(2); // a gear interval
+    ov.run('sprintToggle');
+    const sprintViaHook = [state.inSprintMode, state.gear];
+    app.toggleSprintMode(); app.toggleSprintMode();
+    check('Overlay: sprintToggle switches as the Sprint button does', [state.inSprintMode, state.gear], sprintViaHook);
+    app.toggleSprintMode();
+    check('Overlay: sprintToggle back to the recovery gear', state.inSprintMode, false);
+  }
+
+  // RPE rise: LIT only, and the latest press's record index
+  check('Overlay: RPE rise not offered in a sprint workout', [snap().rpeRiseAvailable, ov.run('rpeRise'), state.rpeRises.length], [false, false, 0]);
+  loadRide('MAIN SET\n60 min RPE 3');
+  ov.run('pauseToggle');
+  tick(30);
+  s = snap();
+  check('Overlay LIT: RPE rise offered, none logged yet', [s.rpeRiseAvailable, s.rpeRiseLoggedAt], [true, null]);
+  check('Overlay: rpeRise logs as the R button does', [ov.run('rpeRise'), state.rpeRises, snap().rpeRiseLoggedAt], [true, [29], 29]);
+  tick(5); ov.run('rpeRise');
+  check('Overlay: rpeRiseLoggedAt is the latest press', snap().rpeRiseLoggedAt, 34);
+  ov.run('pauseToggle');
+  check('Overlay: rpeRise does nothing while paused', [ov.run('rpeRise'), state.rpeRises.length], [false, 2]);
+
+  // Devices
+  app.setLinkUi(app.links.hr, 'connected');
+  app.setLinkUi(app.links.click, 'reconnecting');
+  check('Overlay devices: connected, reconnecting (not connected)', snap().devices, { trainer: false, click: false, hr: true });
+  app.setLinkUi(app.links.hr, 'disconnected');
+  state.demoTimerId = 1; // the demo trainer sends power and HR
+  check('Overlay devices: the demo trainer counts as trainer and HR', snap().devices, { trainer: true, click: false, hr: true });
+  app.setLinkUi(app.links.hr, 'disconnected');
+  state.demoTimerId = null;
+  check('Overlay devices: all lost', snap().devices, { trainer: false, click: false, hr: false });
+
+  // End from the bar, with the app's End dialog: pause, save, ask; Cancel changes nothing
+  testEls.confirmDialog = dialog();
+  loadRide('MAIN SET\n5 min RPE 3\n5 min RPE 4');
+  ov.run('pauseToggle');
+  tick(90);
+  sandbox.localStorage.removeItem('sprintshift.session.v1');
+  const recsBefore = state.records.length;
+  check('Overlay end: runs while riding', ov.run('end'), true);
+  const saved = JSON.parse(sandbox.localStorage.getItem('sprintshift.session.v1') || 'null');
+  check('Overlay end: the ride is paused (the break goes on being recorded) and saved with every record',
+    [state.workoutRunning, state.pauseRecording, state.workoutFinished, state.records.length, saved && saved.records.length], [false, true, false, recsBefore, recsBefore]);
+  check('Overlay end: the app\'s own End dialog is open', [testEls.confirmDialog.open, snap().phase], [true, 'endQuestion']);
+  check('Overlay end: pauseToggle waits for the dialog', [ov.run('pauseToggle'), state.workoutRunning], [false, false]);
+  check('Overlay end: a second end leaves the open dialog as it is', [ov.run('end'), testEls.confirmDialog.open], [true, true]);
+  const kept = rideFields();
+  app.closeConfirm(false); // Cancel
+  check('Overlay end, Cancel: nothing changed, the ride stays paused', [rideFields() === kept, testEls.confirmDialog.open, snap().phase, state.workoutFinished], [true, false, 'paused', false]);
+  for (let k = 0; k < 4; k++) app.pausedSecondTick(t += 1000); // the break is recorded while paused
+  ov.run('pauseToggle');
+  tick(10);
+  check('Overlay end, Cancel: Resume continues the ride with nothing lost', [state.workoutRunning, state.records.length, state.blockElapsed], [true, recsBefore + 4 + 10, 100]);
+
+  // End, then End ride in the dialog: the ride finishes as usual
+  ov.run('end');
+  app.closeConfirm(true); // End ride -> the survey first
+  app.closeConfirm(true); // survey skipped through -> finish
+  s = snap();
+  check('Overlay end, End ride: the ride is finished with every record', [s.phase, state.workoutFinished, state.records.length], ['finished', true, recsBefore + 14]);
+  check('Overlay finished: end and pauseToggle do nothing', [ov.run('end'), ov.run('pauseToggle'), state.workoutFinished], [false, false, true]);
+
+  // Plan done: "Ride complete" question; keepRiding as its Continue button; end re-asks it
+  loadRide('1 min easy');
+  ov.run('pauseToggle');
+  tick(60);
+  check('Overlay plan done: phase and the question is open', [snap().phase, state.endPrompt, testEls.confirmDialog.open], ['planDone', true, true]);
+  check('Overlay plan done: pauseToggle waits for the question', ov.run('pauseToggle'), false);
+  check('Overlay plan done: end leaves the question open', [ov.run('end'), testEls.confirmDialog.open, state.endPrompt], [true, true, true]);
+  check('Overlay plan done: keepRiding starts the free ride and closes the question', [ov.run('keepRiding'), testEls.confirmDialog.open, state.endPrompt, state.parsedBlocks.length, state.parsedBlocks[1].isFree, snap().phase],
+    [true, false, false, 2, true, 'riding']);
+  s = snap();
+  check('Overlay free ride: last interval, open ended', [s.interval.isFree, s.next], [true, null]);
+  check('Overlay: keepRiding outside plan done does nothing', [ov.run('keepRiding'), state.parsedBlocks.length], [false, 2]);
+  state.endPrompt = true; testEls.confirmDialog.open = false; // plan done answered elsewhere (no dialog open)
+  check('Overlay plan done, no dialog: keepRiding still keeps riding', [ov.run('keepRiding'), state.endPrompt, state.parsedBlocks.length], [true, false, 3]);
+
+  // End before anything was recorded does nothing
+  loadRide('5 min easy');
+  check('Overlay end: nothing recorded, nothing to end', [ov.run('end'), testEls.confirmDialog.open], [false, false]);
+
+  delete testEls.confirmDialog;
+  sandbox.localStorage.removeItem('sprintshift.session.v1');
+  Object.assign(state, { workoutRunning: false, pauseRecording: false, workoutFinished: false, endPrompt: false, records: [], laps: [], currentLapRecords: [], rpeRises: [], parsedBlocks: [], recordingStartTime: null, liveHr: null, liveCadence: 0, liveWatts: 0 });
 }
 
 console.log(`\n${passes} passed, ${failures} failed`);
