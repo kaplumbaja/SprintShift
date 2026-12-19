@@ -1894,6 +1894,54 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
   }
 
   // Ride view tiles. Everything is read from state, so this can be called from any
+  // Ride view tiles have fixed sizes: when a tile's texts need more room than it has (a short
+  // window, a long RPE description, the RPE rise button), they shrink so nothing is cut off:
+  // first the big number (to about half), then the smaller lines, then the number again
+  function fitRideTiles() {
+    const hud = byId('rideHud');
+    if (!hud || !hud.clientHeight || !hud.querySelectorAll) return;
+    const tiles = [...hud.querySelectorAll('.rh-tile')].filter((t) => t.id !== 'rhIntervalTile');
+    tiles.forEach((t) => t.querySelectorAll('.rh-num, .rh-sub, .rh-rise').forEach((e) => { e.style.fontSize = ''; }));
+    tiles.forEach((t) => {
+      const n = t.querySelector('.rh-num');
+      if (!n || !t.clientHeight) return;
+      const subs = [...t.querySelectorAll('.rh-sub, .rh-rise')].filter((e) => e.offsetHeight);
+      const cs = getComputedStyle(t);
+      const roomW = t.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+      // Measured from the top: a centred column hides half of what overflows above the tile.
+      // The texts may reach into the tile's padding, up to 6 px from its edge.
+      t.style.justifyContent = 'flex-start';
+      const padY = parseFloat(cs.paddingTop) + parseFloat(cs.paddingBottom);
+      const over = () => (t.scrollHeight - padY) - (t.clientHeight - 12);
+      const full = parseFloat(getComputedStyle(n).fontSize);
+      let px = full;
+      const shrinkNum = (minPx) => {
+        for (let k = 0; k < 6 && px > minPx; k++) {
+          const textW = Math.max(n.scrollWidth, n.offsetWidth);
+          const next = Math.max(minPx, Math.floor(Math.min(px - Math.max(0, over()), textW > roomW + 1 ? px * roomW / textW : px)));
+          if (next >= px) break;
+          px = next;
+          n.style.fontSize = `${px}px`;
+        }
+      };
+      const floorPx = t.id === 'rhHeroTile' ? 32 : 22;
+      shrinkNum(Math.max(floorPx, Math.round(full * 0.55)));
+      for (let k = 0; k < 4 && over() > 1 && subs.length; k++) {
+        const h = subs.reduce((sum, e) => sum + e.offsetHeight, 0);
+        const f = Math.max(0.5, (h - over()) / h);
+        let moved = false;
+        subs.forEach((e) => {
+          const cur = parseFloat(getComputedStyle(e).fontSize);
+          const next = Math.max(13, Math.floor(cur * f));
+          if (next < cur) { e.style.fontSize = `${next}px`; moved = true; }
+        });
+        if (!moved) break;
+      }
+      shrinkNum(floorPx);
+      t.style.justifyContent = '';
+    });
+  }
+
   // place that changes a value; it does nothing while Setup view is showing.
   // Setup view during a ride: one line with the ride view's key numbers
   function renderSetupRideLine() {
@@ -2016,6 +2064,7 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
       fitTextInBox(byId('rhNextText'), nextEl);
     }
 
+    fitRideTiles();
     const pause = byId('btnRidePause');
     const start = byId('btnWorkoutStart');
     if (pause && start) pause.textContent = start.textContent.trim();
@@ -6881,4 +6930,4 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
 })();
 </script>
 </body>
-</html>
+</html>    window.addEventListener('resize', () => { if (isRideView()) fitRideTiles(); });
