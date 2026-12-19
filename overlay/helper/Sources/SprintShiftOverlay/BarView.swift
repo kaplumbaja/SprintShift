@@ -37,6 +37,7 @@ enum BarStyle {
 struct BarView: View {
     let model: BarModel
     var squareTop = false
+    var minWidth: CGFloat = 0   // the widest it has been this ride, so it never shrinks back
     var onButton: (BarButton) -> Void = { _ in }
 
     var body: some View {
@@ -44,6 +45,7 @@ struct BarView: View {
             .padding(.horizontal, BarStyle.padH)
             .padding(.vertical, BarStyle.padV)
             .fixedSize()
+            .frame(minWidth: minWidth, alignment: .leading)
             .background(shape.fill(BarStyle.background.opacity(model.solid ? 1 : BarStyle.faintOpacity)))
             .overlay(shape.strokeBorder(model.greenBorder ? BarStyle.color(.green) : BarStyle.border, lineWidth: model.greenBorder ? 2 : 1))
             .environment(\.colorScheme, .dark)
@@ -63,7 +65,7 @@ struct BarView: View {
         } else {
             VStack(alignment: .leading, spacing: 9) {
                 HStack(spacing: BarStyle.itemGap) {
-                    line(model.top)
+                    line(model.top, stateWord: true)
                     if let note = model.note { segmentText(Segment([Run(note, .yellow)]), tag: false) }
                     if let r = model.rButton {
                         divider
@@ -89,9 +91,17 @@ struct BarView: View {
     }
 
     /// The first item of each line (RIDING, NEXT, SPRINT IN…) is a small heavy tag.
-    @ViewBuilder private func line(_ segments: [Segment]) -> some View {
+    /// The state word takes the room of the longest one, so changing state never moves the rest.
+    @ViewBuilder private func line(_ segments: [Segment], stateWord: Bool = false) -> some View {
         ForEach(Array(segments.enumerated()), id: \.offset) { i, seg in
-            segmentText(seg, tag: i == 0)
+            if stateWord && i == 0 {
+                ZStack(alignment: .leading) {
+                    segmentText(Segment([Run("PLAN DONE", .label)]), tag: true).hidden()
+                    segmentText(seg, tag: true)
+                }
+            } else {
+                segmentText(seg, tag: i == 0)
+            }
         }
     }
 

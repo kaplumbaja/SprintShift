@@ -11,6 +11,7 @@ final class BarHost: ObservableObject {
     @Published var model = BarModel()
     @Published var squareTop = false
     @Published var tabSide: BarWithTab.Side = .below
+    @Published var minBarWidth: CGFloat = 0
     var onButton: (BarButton) -> Void = { _ in }
     var onDrag: (_ ended: Bool) -> Void = { _ in }
 }
@@ -19,7 +20,7 @@ struct BarRoot: View {
     @ObservedObject var host: BarHost
 
     var body: some View {
-        BarWithTab(model: host.model, side: host.tabSide, squareTop: host.squareTop, onButton: host.onButton)
+        BarWithTab(model: host.model, side: host.tabSide, squareTop: host.squareTop, minBarWidth: host.minBarWidth, onButton: host.onButton)
             // Drag anywhere but the buttons (they take their own clicks first)
             .gesture(DragGesture(minimumDistance: 3)
                 .onChanged { _ in host.onDrag(false) }
@@ -111,6 +112,7 @@ final class BarController {
                 } else {
                     rideSeen = false
                     hiddenByUser = false           // the next ride shows the bar again
+                    host.minBarWidth = 0           // and starts at its own width
                 }
                 if endQuestionOpen && !(s.phase == .riding || s.phase == .stopped || s.phase == .paused) { endQuestionOpen = false }
             } else if newStatus == .chromeNotRunning || newStatus == .noTab {
@@ -247,6 +249,8 @@ final class BarController {
 
     /// The content changed size: grow away from the nearest screen edges.
     private func fitToContent() {
+        // The bar keeps the widest it has been this ride: changing text never makes it narrower again
+        if contentSize.width > host.minBarWidth { host.minBarWidth = contentSize.width }
         let size = contentSize
         guard size != panel.frame.size, let (screen, _) = screenAndID() else { return }
         setFrame(Snapping.resized(panel.frame, to: size, zone: zone, on: screen.frame))
