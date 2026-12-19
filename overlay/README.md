@@ -21,6 +21,7 @@ A new, separate feature. It shows SprintShift's ride bar on top of another app r
 | 3 | [Changes inside SprintShift](03-changes-inside-sprintshift.md) | The one change to the main app (the overlay hook), including ending a ride from the bar |
 | 4 | [Build order and tests](04-build-order-and-tests.md) | The steps to build it, and how each step is checked |
 | 5 | [The helper app](05-helper-app.md) | How the Mac helper is built: its parts, window, shortcuts, placement, installing, signing and testing |
+| 6 | [User flow, end to end](06-user-flow.md) | What you do once at setup and on every ride, how the helper finds SprintShift, and what happens by itself |
 
 Mockups are in [`mockups/`](mockups/):
 - Images 01–04 show the final design.
