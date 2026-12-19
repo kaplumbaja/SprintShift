@@ -141,6 +141,7 @@ final class BarController {
 
     private var frontAppID: String { NSWorkspace.shared.frontmostApplication?.bundleIdentifier ?? "none" }
     private var lastSpaceFix = Date.distantPast
+    private var spaceFixFailed = false   // logged once, until it works again
 
     var isShowing: Bool { panel.isVisible }
 
@@ -173,7 +174,11 @@ final class BarController {
                 lastSpaceFix = Date()
                 panel.orderOut(nil)
                 panel.orderFrontRegardless()
-                overlayLog.notice("bar was not on the active space: shown again, on active space now \(self.panel.isOnActiveSpace), front app \(self.frontAppID, privacy: .public)")
+                let fixed = panel.isOnActiveSpace
+                if fixed || !spaceFixFailed {
+                    overlayLog.notice("bar was not on the active space: shown again, on active space now \(fixed), front app \(self.frontAppID, privacy: .public)")
+                }
+                spaceFixFailed = !fixed
             }
         } else if panel.isVisible {
             overlayLog.notice("bar hidden (Chrome in front: \(self.chromeInFront), hidden by user: \(self.hiddenByUser))")
