@@ -1,6 +1,6 @@
 # 6. User flow, end to end
 
-[← 5. The helper app](05-helper-app.md) · [Overview](README.md)
+[← 5. The helper app](05-helper-app.md) · Next: [7. Implementation plan →](07-implementation-plan.md)
 
 What the rider does, and what happens by itself: once at setup, and then on every ride.
 
