@@ -1890,8 +1890,8 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
     setText('srlBlock', block ? `${state.currentBlockIndex + 1}/${blocks.length}` : '0/0');
     const target = byId('srlTarget');
     if (target) {
-      if (block && block.isErg) target.innerHTML = `ERG <b>${ergWattsNow(block)}</b> W`;
-      else target.innerHTML = `RPE <b>${(block && currentTargetRpe(block, state.blockElapsed)) || '—'}</b>`;
+      if (block && block.isErg) target.innerHTML = `Target ERG <b>${ergWattsNow(block)}</b> W`;
+      else target.innerHTML = `Target RPE <b>${(block && currentTargetRpe(block, state.blockElapsed)) || '—'}</b>${block ? ` <span class="srl-dim">~${rampWattsAt(block, state.blockElapsed)} W</span>` : ''}`;
     }
     setText('srlGear', String(state.gear));
     setText('srlPower', String(getAvg3s()));
