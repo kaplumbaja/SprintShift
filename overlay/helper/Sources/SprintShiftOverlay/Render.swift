@@ -51,7 +51,7 @@ enum Render {
         for shot in shots() {
             let view = VStack(alignment: .leading, spacing: 14) {
                 Text(shot.title).font(.system(size: 16, weight: .bold)).foregroundStyle(.black)
-                BarView(model: shot.model, squareTop: shot.squareTop)
+                BarWithTab(model: shot.model, side: .below, squareTop: shot.squareTop)
             }
             .padding(28)
             .background(LinearGradient(colors: [.white, Color(red: 0.91, green: 0.93, blue: 0.97), Color(red: 1, green: 0.97, blue: 0.9)],

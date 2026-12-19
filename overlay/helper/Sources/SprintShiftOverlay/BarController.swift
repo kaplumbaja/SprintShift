@@ -10,6 +10,7 @@ let overlayLog = Logger(subsystem: "local.sprintshift.overlay", category: "bar")
 final class BarHost: ObservableObject {
     @Published var model = BarModel()
     @Published var squareTop = false
+    @Published var tabSide: BarWithTab.Side = .below
     var onButton: (BarButton) -> Void = { _ in }
     var onDrag: (_ ended: Bool) -> Void = { _ in }
 }
@@ -18,7 +19,7 @@ struct BarRoot: View {
     @ObservedObject var host: BarHost
 
     var body: some View {
-        BarView(model: host.model, squareTop: host.squareTop, onButton: host.onButton)
+        BarWithTab(model: host.model, side: host.tabSide, squareTop: host.squareTop, onButton: host.onButton)
             // Drag anywhere but the buttons (they take their own clicks first)
             .gesture(DragGesture(minimumDistance: 3)
                 .onChanged { _ in host.onDrag(false) }
@@ -153,6 +154,9 @@ final class BarController {
         }
         if host.model != model { host.model = model }
         host.squareTop = Snapping.squareTopCorners(zone)
+        // The buttons' tab faces into the screen: below the bar in the top half, above it in the bottom half
+        let side: BarWithTab.Side = panelInTopHalf ? .below : .above
+        if host.tabSide != side { host.tabSide = side }
         if show {
             fitToContent()
             if !panel.isVisible {
@@ -167,6 +171,11 @@ final class BarController {
             hover = HoverState()
             onChange()
         }
+    }
+
+    private var panelInTopHalf: Bool {
+        guard let (screen, _) = screenAndID() else { return true }
+        return panel.frame.midY > screen.frame.midY
     }
 
     // MARK: - Hover and buttons

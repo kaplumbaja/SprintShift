@@ -63,7 +63,11 @@ No darker greys (today's `#64748b` reaches only 3.8 : 1). Numbers and labels are
 Order at the right end of the top line: ride time │ **R** │ **Pause** **End**
 
 - **Shown only while the mouse is over the bar**, and for 1 s after it leaves. The bar turns solid while they show.
-- The bar grows only on the side away from the screen edge (normally to the right), so the numbers never move under the mouse.
+- **In a tab, not in the bar (agreed 2026-12-19, [mockup 06](mockups/06-button-tab.png), look A):** the buttons appear in a small tab attached under the bar's right end. The bar never gets wider.
+  - The tab faces into the screen: below the bar when the bar is in the top half of the screen, above it in the bottom half.
+  - It is square where it joins the bar and rounded on its free side, so it reads as part of the bar.
+  - The "End the ride? Yes / No" question and the always-shown buttons (paused, Plan done) use the same tab.
+  - Order in the tab: **R** │ **Pause** **End**.
 - **Exceptions, always shown:**
   - While paused: Resume and End.
   - After End is pressed: "End the ride? Yes / No", in place of the buttons, until answered.
@@ -102,8 +106,7 @@ The Zwift Click works as always.
 One size: the one in the mockups, which uses the app's own font and spacing (Inter 14 px, as the setup ride line).
 
 Measured on 1710 pt:
-- about 1090 pt (64 %) with no buttons;
-- about 1310 pt (77 %) with R, Pause and End;
-- about 1255 pt (73 %) with Pause and End only, on HIIT and SIT rides.
+- about 1060–1090 pt (64 %) wide, with or without buttons;
+- the button tab adds about 36 pt in height under (or over) the bar's right end, about 225 pt wide, only while it shows.
 
 These widths assume the longest RPE description.

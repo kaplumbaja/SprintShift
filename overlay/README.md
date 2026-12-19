@@ -25,7 +25,7 @@ A new, separate feature. It shows SprintShift's ride bar on top of another app r
 | 7 | [Implementation plan](07-implementation-plan.md) | The phases from concept to a release on GitHub: who does what, the checks, and the signing decision |
 
 Mockups are in [`mockups/`](mockups/):
-- Images 01–04 show the final design.
+- Images 01–04 show the final design, except that the buttons now sit in a tab below or above the bar (image 06, look A).
 - Image 05 is an early concept. Only its placement and shortcut parts still apply.
 
 ## Where the work lives (branches)

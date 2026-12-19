@@ -101,7 +101,7 @@ HotKeys ────────────────────────
 | A button works on the first click | The view accepts the first mouse click (`acceptsFirstMouse`) |
 | See-through, text at full brightness | `NSVisualEffectView` (blur) behind the text, about 88 % dark when faint and opaque when solid. The text sits on top, never faded |
 | No title bar or shadow seams | Borderless, with rounded corners drawn by the view |
-| Exact size | Width and height follow the content. The side away from the nearest screen edge grows, the other side stays put |
+| Exact size | Width and height follow the content. The side away from the nearest screen edge grows, the other side stays put. The buttons sit in a tab below or above the bar, so only the height changes on hover |
 
 ### HoverController
 
