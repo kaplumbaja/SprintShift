@@ -66,7 +66,7 @@ struct BarView: View {
         } else {
             TopLineSetsWidth(spacing: 9) {
                 HStack(spacing: BarStyle.itemGap) {
-                    line(model.top, stateWord: true)
+                    line(model.top)
                     if let note = model.note { segmentText(Segment([Run(note, .yellow)]), tag: false) }
                     if let r = model.rButton {
                         divider
@@ -92,7 +92,7 @@ struct BarView: View {
                                 ScrollingText(text: styled(seg, tag: false).monospacedDigit(), since: scrollSince)
                                     .layoutPriority(-1)
                             } else {
-                                segmentText(seg, tag: i == 0)
+                                if i == 0 { firstWord(seg) } else { segmentText(seg, tag: false) }
                             }
                         }
                     }
@@ -104,18 +104,25 @@ struct BarView: View {
 
     /// The first item of each line (RIDING, NEXT, SPRINT IN…) is a small heavy tag.
     /// The state word takes the room of the longest one, so changing state never moves the rest.
-    @ViewBuilder private func line(_ segments: [Segment], stateWord: Bool = false) -> some View {
+    @ViewBuilder private func line(_ segments: [Segment]) -> some View {
         ForEach(Array(segments.enumerated()), id: \.offset) { i, seg in
-            if stateWord && i == 0 {
-                ZStack(alignment: .leading) {
-                    segmentText(Segment([Run("PLAN DONE", .label)]), tag: true).hidden()
-                    segmentText(seg, tag: true)
-                }
+            if i == 0 {
+                firstWord(seg)
             } else if seg.runs.contains(where: \.scrolls) {
                 slotSegment(seg)
             } else {
                 segmentText(seg, tag: i == 0)
             }
+        }
+    }
+
+    /// The first word of either line (RIDING, PAUSED…, NEXT, LAST, SPRINT IN 10s) takes the room
+    /// of the longest one, so both lines' values start at the same place and a state change moves nothing.
+    private func firstWord(_ seg: Segment) -> some View {
+        ZStack(alignment: .leading) {
+            segmentText(Segment([Run("PLAN DONE", .label)]), tag: true).hidden()
+            segmentText(Segment([Run("SPRINT IN 88s", .label)]), tag: true).hidden()
+            segmentText(seg, tag: true)
         }
     }
 
