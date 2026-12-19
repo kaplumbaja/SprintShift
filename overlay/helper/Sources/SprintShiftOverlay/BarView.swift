@@ -88,7 +88,7 @@ struct BarView: View {
                     // Fits into the top line's width: a long description ends in "…"
                     HStack(spacing: BarStyle.itemGap) {
                         ForEach(Array(second.enumerated()), id: \.offset) { i, seg in
-                            if i >= 2 {
+                            if seg.runs.contains(where: \.scrolls) {
                                 ScrollingText(text: styled(seg, tag: false).monospacedDigit(), since: scrollSince)
                                     .layoutPriority(-1)
                             } else {
@@ -111,9 +111,25 @@ struct BarView: View {
                     segmentText(Segment([Run("PLAN DONE", .label)]), tag: true).hidden()
                     segmentText(seg, tag: true)
                 }
+            } else if seg.runs.contains(where: \.scrolls) {
+                slotSegment(seg)
             } else {
                 segmentText(seg, tag: i == 0)
             }
+        }
+    }
+
+    /// The longest single RPE description: the room the top line keeps for the description,
+    /// so the bar keeps its width from interval to interval. A longer one (a range) is cut and scrolls.
+    static let descriptionRoom = "Super hard · 1–3 words, fast breathing"
+
+    private func slotSegment(_ seg: Segment) -> some View {
+        HStack(spacing: 0) {
+            styled(Segment(seg.runs.filter { !$0.scrolls }), tag: false).monospacedDigit().lineLimit(1).fixedSize()
+            styled(Segment([Run(Self.descriptionRoom, .label)]), tag: false).lineLimit(1).fixedSize().hidden()
+                .overlay(alignment: .leading) {
+                    ScrollingText(text: styled(Segment(seg.runs.filter(\.scrolls)), tag: false).monospacedDigit(), since: scrollSince)
+                }
         }
     }
 

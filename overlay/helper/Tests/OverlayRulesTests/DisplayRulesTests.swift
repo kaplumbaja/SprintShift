@@ -44,7 +44,8 @@ extension BarModel {
 
     @Test func rpeRangeShowsBothFeels() {
         let t = RideState.Target(kind: .rpe, rpe: "3-4", rpeDescription: "3: Moderate · full sentences\n4: Somewhat hard · rhythmic breathing", watts: 200)
-        #expect(bar(ride(target: t)).topText[2] == "Target RPE 3–4 ~200 W · Moderate → Somewhat hard")
+        #expect(bar(ride(target: t)).topText[2] == "Target RPE 3–4 ~200 W · 3: Moderate · full sentences → 4: Somewhat hard · rhythmic breathing")
+        #expect(bar(ride(target: t)).top[2].runs.last?.scrolls == true)
     }
 
     @Test func ergShowsWattsWithoutDescription() {
@@ -264,7 +265,7 @@ extension BarModel {
 
     @Test func descriptions() {
         #expect(Format.rpeDescription("Super hard · 1–3 words, fast breathing") == "Super hard · 1–3 words, fast breathing")
-        #expect(Format.rpeDescription("3: Moderate · full sentences\n4: Somewhat hard · rhythmic breathing") == "Moderate → Somewhat hard")
+        #expect(Format.rpeDescription("3: Moderate · full sentences\n4: Somewhat hard · rhythmic breathing") == "3: Moderate · full sentences → 4: Somewhat hard · rhythmic breathing")
         #expect(Format.rpe("8-9") == "8–9")
     }
 }

@@ -31,6 +31,7 @@ enum Render {
                 return model(s, hovering: true)
             }(), scrolledFor: 3),
             Shot(name: "04-range", title: "RPE range, new interval (green, first 5 s)", model: model(DemoRide.state(at: 122))),
+            Shot(name: "04b-range-scrolling", title: "RPE range, mouse on the bar: both descriptions scroll (3 s in)", model: model(DemoRide.state(at: 122), hovering: true), scrolledFor: 3),
             Shot(name: "05-sprint-in", title: "Sprint next: SPRINT IN, countdown yellow", model: model(DemoRide.state(at: 146))),
             Shot(name: "06-erg", title: "ERG interval", model: model(DemoRide.state(at: 260))),
             Shot(name: "07-last", title: "Last interval", model: model(DemoRide.state(at: 400))),

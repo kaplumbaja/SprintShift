@@ -25,12 +25,7 @@ public enum Format {
     public static func rpeDescription(_ text: String) -> String {
         let lines = text.split(separator: "\n").map(String.init)
         guard lines.count > 1 else { return text }
-        return lines.map { line -> String in
-            var feel = line
-            if let colon = feel.range(of: ": ") { feel = String(feel[colon.upperBound...]) }
-            if let dot = feel.range(of: " · ") { feel = String(feel[..<dot.lowerBound]) }
-            return feel
-        }.joined(separator: " → ")
+        return lines.joined(separator: " → ")   // both ends in the app's own words
     }
 
     public static func watts(_ w: Double) -> String { String(Int(w.rounded())) }

@@ -129,7 +129,7 @@ public enum DisplayRules {
             } else {
                 var runs = [Run("Target RPE ", .label), Run(t.rpe.map(Format.rpe) ?? "–", hi), Run(" ~\(Format.watts(t.watts)) W", .label)]
                 let d = Format.rpeDescription(t.rpeDescription)
-                if !d.isEmpty { runs.append(Run(" · \(d)", .label)) }
+                if !d.isEmpty { runs += [Run(" · ", .label), Run(d, .label, scrolls: true)] }
                 m.top.append(Segment(runs))
             }
         }
@@ -156,7 +156,7 @@ public enum DisplayRules {
                     what.append(Run(" ~\(Format.watts(n.watts)) W", .label))
                 }
                 line.append(Segment(what))
-                if !n.description.isEmpty { line.append(Segment([Run(n.description, .label)])) }
+                if !n.description.isEmpty { line.append(Segment([Run(n.description, .label, scrolls: true)])) }
                 m.second = line
             } else {
                 m.second = [Segment([Run("LAST", .label)]), Segment([Run("finish strong", .label)])]

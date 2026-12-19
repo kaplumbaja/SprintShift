@@ -14,7 +14,9 @@ public enum Tone: Sendable, Equatable {
 public struct Run: Sendable, Equatable {
     public var text: String
     public var tone: Tone
-    public init(_ text: String, _ tone: Tone) { self.text = text; self.tone = tone }
+    /// A description: cut to its room with "…", and scrolls while the mouse is on the bar
+    public var scrolls = false
+    public init(_ text: String, _ tone: Tone, scrolls: Bool = false) { self.text = text; self.tone = tone; self.scrolls = scrolls }
 }
 
 /// One item of a line (the bar draws a gap between items).
