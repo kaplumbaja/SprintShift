@@ -2550,7 +2550,7 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
       }
       if (hi && m[2] === 'to' && +hi <= +lo) hi = null;
       if (+lo < 1 || +lo > 10 || (hi && +hi > 10)) continue;
-      out.push({ text: hi ? `${lo}-${hi}` : lo, avg: hi ? (+lo + +hi) / 2 : +lo });
+      out.push({ text: hi ? `${lo}-${hi}` : lo, avg: hi ? (+lo + +hi) / 2 : +lo, index: m.index });
     }
     return out;
   }
@@ -2690,6 +2690,7 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
     }
     const numeric = mult !== null;
     const startWritten = isRamp && startMult !== null; // the ramp's start given in watts or %
+    let rampEndsWritten = false; // set below for a ramp from a power to an RPE (or back)
     if (numeric && startMult !== null && !isRamp) {
       mult = (startMult + mult) / 2; // steady effort in a range: aim for the middle
       startMult = null;
@@ -2705,6 +2706,17 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
     const rpe = rpes[0] || null;
     const lastRpe = rpes[rpes.length - 1];
     const rpeRise = !isSprint && rpes.length > 1 && lastRpe.avg > rpe.avg && RPE_RISE_WORDS.test(d);
+
+    // A ramp between one written power and an RPE ("from 50W to RPE 3", "from RPE 2 up to 200W"):
+    // whichever comes first is the start, the other the end
+    const onePower = wAll.length === 1 && !wRange ? { mult: wAll[0] / ftp, index: d.search(/\d{2,4}\s*(?:w|watts?)\b(?!\/)/i) }
+      : !wOne && !pRange && pAll.length === 1 ? { mult: (pAll[0] / 100) * pctScale, index: d.search(/\d+(?:\.\d+)?\s*%/) } : null;
+    if (isRamp && onePower && rpes.length && rpes[0].index !== onePower.index) {
+      const rpeMult = multForRpe(rpes[rpes.length - 1].avg);
+      if (onePower.index < rpes[0].index) { startMult = onePower.mult; mult = rpeMult; }
+      else { startMult = multForRpe(rpes[0].avg); mult = onePower.mult; }
+      rampEndsWritten = true;
+    }
 
     // Power: written watts/% first, then a written RPE, then the wording
     if (mult === null && rpeRise) mult = multForRpe(lastRpe.avg);
@@ -2734,7 +2746,7 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
       isErg, isSprint, isRamp, zone, targetWatts, targetRpe, mult, hasIntensity,
       endRpe: lastRpe ? lastRpe.text : null,
       rampStartWatts: isRamp ? Math.round(ftp * (startMult !== null ? startMult : 0.55)) : undefined,
-      rampStartWritten: startWritten || (isRamp && rpeRise),
+      rampStartWritten: startWritten || rampEndsWritten || (isRamp && rpeRise),
       rampSteps: isRamp ? parseRampSteps(d) : null,
       hardest: !isSprint && !isRamp && HARDEST_WORDS.test(sprintText) && !NO_SPRINT.test(sprintText)
         ? { rpe: rpe ? rpe.avg : null, power: numeric, repeatable: REPEATABLE_WORDS.test(sprintText) } : null

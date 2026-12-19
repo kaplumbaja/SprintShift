@@ -224,6 +224,8 @@ check('Ramp: "from 150W gradually to 250W"', rampOf('10 min from 150W gradually 
 check('Ramp: "starting at 150W and gradually increasing to 250W"', rampOf('10 min starting at 150W and gradually increasing to 250W'), [true, 150, 250]);
 check('Ramp: "gradually, start at 60% and finish at 85%"', rampOf('10 min gradually, start at 60% and finish at 85%'), [true, 180, 255]);
 check('Ramp: adjacent "gradual 150-250W" still works', rampOf('10 min gradual 150-250W'), [true, 150, 250]);
+check('Ramp: "from 50w to rpe 3, erg" goes from the watts up to the RPE', rampOf('3min gradual warm up from 50w to rpe 3, erg'), [true, 50, 174]);
+check('Ramp: "from RPE 2 up to 200W" goes from the RPE up to the watts', rampOf('5 min ramp from RPE 2 up to 200W'), [true, 150, 200]);
 check('No RPE written: taken from the wording, never from watts (ramp, sprint, steady)', rpeOfAll('10 min gradual 150W to 250W\n4 x 30s sprint, 2 min easy\n10 min tempo'), ['', '10', '2', '10', '2', '10', '2', '10', '4']);
 check('Words -> RPE on the rider scale', rpeOfAll(['10 min very easy, nasal breathing', '10 min upper zone 1, full sentences', '10 min upper zone 2', '10 min somewhat hard',
   '10 min high tempo', '10 min at threshold', '10 min very hard, few words', '3 min super hard', '10 min all-out, neuromuscular', '10 min progressive from easy to hard',
