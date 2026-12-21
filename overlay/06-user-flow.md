@@ -16,7 +16,7 @@ There is no pairing, port, code or account. The helper asks Chrome, through macO
 tab with SprintShift is open, and reads the ride from that tab's overlay hook.
 
 - **Allowed once, then for good:** Chrome's setting "Allow JavaScript from Apple Events" plus one macOS permission.
-- **Found automatically:** every 2 s, the helper looks for a Chrome tab whose address contains "sprintshift" (upper or lower case) and that has the overlay hook. That covers both:
+- **Found automatically:** every 5 s, and whenever you come to Chrome or leave it, the helper looks for a Chrome tab whose address contains "sprintshift" (upper or lower case) and that has the overlay hook. That covers both:
   - the github.io page;
   - a local `sprintshift.html`.
 - **Requirement:** the SprintShift version you open must include the overlay hook. Until the hook is merged into `main` (and so on github.io), only a local copy from the `overlay` branch works.
@@ -38,7 +38,7 @@ If step 3 or 4 is missed, nothing breaks. The menu and the bar say which step is
 
 | Moment | Rider | Happens by itself |
 |---|---|---|
-| Before | Opens SprintShift in Chrome as usual, connects trainer, Click and HR, picks the workout | The helper (already running since login) finds the tab within 2 s. No bar yet: no ride is running. Once the ride view is open, the bar shows READY while Chrome is not in front |
+| Before | Opens SprintShift in Chrome as usual, connects trainer, Click and HR, picks the workout | The helper (already running since login) finds the tab within 5 s. No bar yet: no ride is running. Once the ride view is open, the bar shows READY while Chrome is not in front |
 | Start | Presses Start in SprintShift | The helper sees a ride. The ⌃⌥ shortcuts become active |
 | Switch away | Opens a video, a browser or work, in full screen or not | Chrome is no longer in front → the bar appears where it was last placed on this screen |
 | Riding | Rides. Shifts with the Click. Optionally points at the bar for R / Pause / End, or uses ⌃⌥ shortcuts | The bar updates about 4×/s. It goes solid at 1:30 left, the countdown turns yellow for the last 10 s, and a new interval flashes green |
@@ -60,7 +60,7 @@ If either goes away:
 
 | Event | What happens |
 |---|---|
-| The tab is closed or Chrome quits | The bar hides. Reopening SprintShift restores the ride (SprintShift's existing crash-safe autosave), and the bar finds it again within 2 s |
+| The tab is closed or Chrome quits | The bar hides. Reopening SprintShift restores the ride (SprintShift's existing crash-safe autosave), and the bar finds it again within 5 s |
 | The tab is reloaded | The same: the ride is restored and the bar reconnects by itself |
 | The helper quits or crashes | SprintShift keeps riding and recording, completely unaffected. Starting the helper again picks the ride up |
 | The Mac's display sleeps | Unchanged from today. A full-screen video normally keeps it awake |

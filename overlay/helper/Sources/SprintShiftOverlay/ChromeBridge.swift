@@ -70,10 +70,11 @@ final class ChromeBridge: @unchecked Sendable {
         !NSRunningApplication.runningApplications(withBundleIdentifier: chromeBundleID).isEmpty
     }
 
-    /// Reads the ride. `done` is called on the main actor.
-    func read(_ done: @escaping @MainActor @Sendable (BridgeStatus) -> Void) {
+    /// Reads the ride. `allTabs`: without a ride in the known tab, look for one in the others too.
+    /// `done` is called on the main actor.
+    func read(allTabs: Bool = false, _ done: @escaping @MainActor @Sendable (BridgeStatus) -> Void) {
         queue.async {
-            let status = self.readNow()
+            let status = self.readNow(allTabs: allTabs)
             Task { @MainActor in done(status) }
         }
     }
@@ -101,17 +102,17 @@ final class ChromeBridge: @unchecked Sendable {
 
     // MARK: - On `queue` only
 
-    private func readNow() -> BridgeStatus {
+    private func readNow(allTabs: Bool) -> BridgeStatus {
         // A tell to Chrome would launch it: never call it when it isn't running
         guard Self.chromeIsRunning else { tab = nil; return .chromeNotRunning }
         if let t = tab {
             do {
                 let reading = try readTab(t)
-                if case .state = reading { return status(for: reading) }
+                if case .state(let s) = reading, s.hasRide || !allTabs { return status(for: reading) }
             } catch let e as ScriptError {
                 if let s = e.status, s.stopsHere { return s }
             } catch {}
-            tab = nil   // closed, moved or reloaded: look again
+            tab = nil   // closed, moved or reloaded, or the ride may be in another tab: look again
         }
         do {
             return try scanTabs()
@@ -122,7 +123,7 @@ final class ChromeBridge: @unchecked Sendable {
         }
     }
 
-    /// Looks through every SprintShift tab; prefers one with a ride.
+    /// Looks through every SprintShift tab; prefers one with a ride, then one where pedalling could start one.
     private func scanTabs() throws -> BridgeStatus {
         let list = try call("listTabs", [])
         scanNote("SprintShift tabs in Chrome: \(list.numberOfItems)")
@@ -146,7 +147,7 @@ final class ChromeBridge: @unchecked Sendable {
     }
 
     private func rank(_ r: HookReading) -> Int {
-        switch r { case .state: return 3; case .hookTooNew: return 2; case .hookMissing: return 1; case .unreadable: return 0 }
+        switch r { case .state(let s): return PollPace.mustBeOnTime(PollPace.interval(for: .connected(s))) ? 4 : 3; case .hookTooNew: return 2; case .hookMissing: return 1; case .unreadable: return 0 }
     }
 
     private func status(for reading: HookReading) -> BridgeStatus {

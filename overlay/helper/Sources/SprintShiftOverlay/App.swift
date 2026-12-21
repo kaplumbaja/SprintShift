@@ -56,12 +56,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.delegate = self   // rebuilt each time it opens, so it always shows the current state
         statusItem.menu = menu
 
-        NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main) { [weak self] _ in
+        let center = NSWorkspace.shared.notificationCenter
+        center.addObserver(forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main) { [weak self] note in
+            let id = Self.bundleID(note)
+            MainActor.assumeIsolated { self?.appActivated(id) }
+        }
+        center.addObserver(forName: NSWorkspace.activeSpaceDidChangeNotification, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.frontAppChanged() }
         }
-        NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.activeSpaceDidChangeNotification, object: nil, queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated { self?.frontAppChanged() }
+        center.addObserver(forName: NSWorkspace.didLaunchApplicationNotification, object: nil, queue: .main) { [weak self] note in
+            guard Self.bundleID(note) == ChromeBridge.chromeBundleID else { return }
+            MainActor.assumeIsolated { self?.poller?.lookNow() }
         }
+        center.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.poller?.lookNow() }
+        }
+        chromeWasInFront = NSWorkspace.shared.frontmostApplication?.bundleIdentifier == ChromeBridge.chromeBundleID
 
         if raw { startRaw(); return }
 
@@ -85,6 +95,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
     }
 
+    private nonisolated static func bundleID(_ note: Notification) -> String? {
+        (note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication)?.bundleIdentifier
+    }
+
+    private var chromeWasInFront = false
+
+    /// Coming to Chrome or leaving it looks at the ride at once: it may have started there since the last look.
+    private func appActivated(_ id: String?) {
+        let chrome = id == ChromeBridge.chromeBundleID
+        if chrome != chromeWasInFront { poller?.lookNow() }
+        chromeWasInFront = chrome
+        frontAppChanged()
+    }
+
     private func frontAppChanged() {
         bar?.refresh()
         if raw { updateRawVisibility() }
@@ -92,10 +116,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     // MARK: - Shortcuts
 
-    /// Registered only while a ride exists.
+    /// Registered only while a ride exists, whichever app is in front.
     private func updateHotKeys() {
         guard let bar else { return }
-        if bar.hasRide { hotKeys.register() } else { hotKeys.unregister() }
+        guard bar.rideSeen != hotKeys.isRegistered else { return }
+        if bar.rideSeen { hotKeys.register() } else { hotKeys.unregister() }
+        overlayLog.notice("shortcuts \(bar.rideSeen ? "on" : "off", privacy: .public)")
     }
 
     private func hotKey(_ action: HotKeys.Action) {

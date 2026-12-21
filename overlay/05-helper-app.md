@@ -29,7 +29,7 @@ overlay/helper/
     SprintShiftOverlay/         the app
       App.swift                 start-up, menu-bar item, launch at login
       ChromeBridge.swift        AppleScript link: find the tab, read state(), run(cmd)
-      Poller.swift              reads state() ~4×/s, off the main thread
+      Poller.swift              reads state() ~4×/s in a ride, seldom otherwise, off the main thread
       BarPanel.swift            the floating window
       BarView.swift             SwiftUI drawing of BarModel
       HoverController.swift     buttons on hover, 1 s linger, the exceptions
@@ -48,7 +48,7 @@ functions. That makes them testable without a screen, Chrome or a ride. The app 
 ## How the parts work together
 
 ```
-          every 250 ms
+          every 250 ms in a ride
 Poller ──────────────▶ ChromeBridge ──AppleScript──▶ Chrome tab: SprintShiftOverlay.state()
   │                                                        (JSON)
   ▼
@@ -80,7 +80,19 @@ HotKeys ────────────────────────
 
 ### Poller and DisplayRules
 
-- The poller reads `state()` every 250 ms while a ride exists, and every 2 s otherwise (cheap; a ride starting is noticed quickly).
+- The poller reads `state()` as often as a ride needs it (`PollPace`):
+
+  | Situation | Looks at Chrome |
+  |---|---|
+  | A ride exists | every 250 ms |
+  | Trainer connected and pedals turning (3 s of pedalling starts a ride) | every 0.5 s |
+  | Trainer connected | every 2 s |
+  | No trainer, no SprintShift tab, or the ride is finished: pedalling starts nothing | every 5 s, in all SprintShift tabs |
+  | Chrome not running | every 30 s, in case its launch was missed |
+
+- It also looks at once when Chrome launches, comes to the front or is left, and when the Mac wakes up. A ride started by a click in Chrome therefore shows as soon as you leave Chrome.
+- While a trainer is connected or a ride exists, macOS may not slow the helper down (App Nap). The Mac may still sleep.
+- The bar's own 250 ms tick (countdown, hover) runs only while the bar is on screen.
 - `DisplayRules` turns the state and the current time into a `BarModel`:
   - which lines show;
   - every text and its colour;

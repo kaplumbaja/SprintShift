@@ -61,7 +61,8 @@ final class BarController {
     private var hover = HoverState()
     private(set) var endQuestionOpen = false
     var hiddenByUser = false { didSet { refresh() } }
-    private(set) var rideSeen = false
+    /// A ride was running at the last good reading: the ⌃⌥ shortcuts belong to the bar.
+    private(set) var rideSeen = false { didSet { if rideSeen != oldValue { onChange() } } }
     let demo: Bool
 
     // Placement
@@ -72,7 +73,7 @@ final class BarController {
 
     /// Commands for SprintShift (through the bridge, or the demo ride).
     var send: (String) -> Void = { _ in }
-    /// Called when the bar shows or hides, or the state changes (for the shortcuts and the menu).
+    /// Called when the bar shows or hides, or a ride starts or ends (for the shortcuts).
     var onChange: () -> Void = {}
 
     init(demo: Bool) {
@@ -89,10 +90,6 @@ final class BarController {
         container.onHover = { [weak self] inside in self?.hoverChanged(inside) }
         host.onButton = { [weak self] b in self?.pressed(b) }
         host.onDrag = { [weak self] ended in self?.dragged(ended: ended) }
-        // Ticks the countdown between readings and ends the hover linger and the R tick
-        uiTimer = Timer.scheduledTimer(withTimeInterval: 0.25, repeats: true) { [weak self] _ in
-            MainActor.assumeIsolated { self?.refresh() }
-        }
         NotificationCenter.default.addObserver(forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.placeOnScreen() }
         }
@@ -134,7 +131,6 @@ final class BarController {
     }
 
     var currentState: RideState? { status.state }
-    var hasRide: Bool { demo || (currentState?.hasRide ?? false) }
 
     // MARK: - Drawing
 
@@ -192,6 +188,20 @@ final class BarController {
             panel.orderOut(nil)
             hover = HoverState()
             onChange()
+        }
+        tick(while: panel.isVisible)
+    }
+
+    /// Ticks the countdown between readings and ends the hover linger and the R tick,
+    /// only while the bar is on screen.
+    private func tick(while showing: Bool) {
+        if showing, uiTimer == nil {
+            uiTimer = Timer.scheduledTimer(withTimeInterval: 0.25, repeats: true) { [weak self] _ in
+                MainActor.assumeIsolated { self?.refresh() }
+            }
+        } else if !showing, let t = uiTimer {
+            t.invalidate()
+            uiTimer = nil
         }
     }
 
