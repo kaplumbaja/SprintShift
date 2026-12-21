@@ -102,7 +102,7 @@
     #rhNext { flex: 0 0 auto; display: flex; align-items: center; gap: 1rem; margin-bottom: 0.5rem; padding: 0.45rem 0.8rem; height: calc(3.75em + 0.9rem + 2px); line-height: 1.25; overflow: hidden; background: #020617; border: 1px solid #1e293b; border-radius: 0.75rem; font-size: clamp(0.9rem, 1.3vw, 1.2rem); font-weight: 600; color: #e2e8f0; font-variant-numeric: tabular-nums; }
     #rhNextText { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
     #rhNextSoon { flex: 0 0 auto; min-width: 9.5em; text-align: right; font-weight: 800; color: #fb7185; }
-    #rhNext.rh-next-sprint { color: #fda4af; border-color: #9f1239; }
+    #rhNext.rh-next-hard { color: #fda4af; border-color: #9f1239; }
     @media (max-width: 767px) {
       #rideHud { height: auto; grid-template-columns: minmax(0, 1fr); }
       .rh-col, #rideHud > .rh-col:first-child { grid-template-rows: none; }
@@ -2055,13 +2055,13 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
       if (!next) {
         setText('rhNextText', blocks.length ? 'Last interval – finish strong' : '');
         setText('rhNextSoon', '');
-        nextEl.classList.remove('rh-next-sprint');
+        nextEl.classList.remove('rh-next-hard');
       } else {
         const target = next.isErg ? `ERG ${next.targetWatts} W` : next.targetRpe ? `RPE ${next.targetRpe}` : `~${next.targetWatts} W`;
         // The countdown sits in its own fixed-width slot, so the text never moves as the digits change
         setText('rhNextText', `Next: ${formatDuration(next.duration)} ${next.description} · ${target}`);
         setText('rhNextSoon', next.isSprint && state.blockTimeLeft <= 10 ? `SPRINT IN ${String(state.blockTimeLeft).padStart(2, '\u2007')}s` : '');
-        nextEl.classList.toggle('rh-next-sprint', !!next.isSprint);
+        nextEl.classList.toggle('rh-next-hard', isHardNextSoon(next));
       }
       fitTextInBox(byId('rhNextText'), nextEl);
     }
@@ -3737,6 +3737,21 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
     return out;
   }
 
+  // Harder than zone 2: a sprint, RPE 4.5 and up, or from 76% FTP
+  // on ERG and without an RPE. A ramp counts when any part of it is that hard.
+  function isAboveZone2(b) {
+    if (b.isSprint) return true;
+    const ftp = getFtp();
+    const styles = b.isRamp ? rampZoneSlices(b, ftp).map((s) => s.style)
+      : [b.isErg ? getPowerZoneStyle(b.targetWatts, ftp) : getBlockZoneStyle(b, ftp)];
+    return styles.some((z) => z !== ZONE_STYLES.z1 && z !== ZONE_STYLES.z2);
+  }
+
+  // The Next bar is pink for the last 15 s before an interval harder than zone 2
+  function isHardNextSoon(next) {
+    return state.blockTimeLeft <= 15 && isAboveZone2(next);
+  }
+
   function zoneStyleForRpe(r) {
     if (r >= 10) return ZONE_STYLES.sprint;
     if (r >= 8) return ZONE_STYLES.z5;
@@ -4451,7 +4466,7 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
     const inSec = state.blockTimeLeft;
     const prefix = sprint && inSec <= 10 ? `SPRINT IN ${inSec}s · ` : '';
     setText('nextBlockText', `${prefix}${next.description} · ${formatDuration(next.duration)} · ${target}`);
-    if (bar) bar.classList.toggle('border-rose-500/60', !!sprint);
+    if (bar) bar.classList.toggle('border-rose-500/60', isHardNextSoon(next));
     fitTextInBox(byId('nextBlockText'), bar);
   }
 

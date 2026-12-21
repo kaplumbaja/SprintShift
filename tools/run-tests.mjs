@@ -15,7 +15,7 @@ const scripts = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => m
 let appJs = scripts[scripts.length - 1];
 const HOOK = '  if (document.readyState';
 if (!appJs.includes(HOOK)) throw new Error('Could not find the init hook in sprintshift.html');
-appJs = appJs.replace(HOOK, `  globalThis.__app = { state, guardLowMacroGears, applyCadence, toggleWorkoutTimer, restoreSession, applyJump, stravaNewPart, lapFromRecords, jumpToBlock, shiftGear, currentTargetRpe, rpeDescription, getRideClockSec, getRideTotalSec, pausedSecondTick, updateCurveCache, getGraphScale, sameLoadGear, rampWattsAt, getActiveErgBlock, rpeNumberColor, toggleSprintMode, resumeErg, toggleErg, workoutSecondTick, getPlanRemainingSec, handleClickButtons, buildBlocksFromText, recordTelemetryTick, virtualSteadySpeedMps, nextVirtualSpeedMps, finalizeCurrentLap, buildFitBinary, upsertWorkout, workoutFileName, workoutNameFromFile, buildWorkoutBackup, parseWorkoutBackup, mergeWorkoutBackup, stravaActivityTitle, rampZoneSlices, guessWorkoutType, surveyFacts, defaultSurveyAnswers, buildSurveyText, sprintFaded, riseFacts, effortLength, logRpeRise, stravaDescription, stravaAuthorizeUrl, parseStravaCallback, stravaScopeOk, stravaDuplicateId, validStravaAppDetails, stravaRideUploaded, closeConfirm, startBackgroundInterval, setLinkUi, links };\n${HOOK}`);
+appJs = appJs.replace(HOOK, `  globalThis.__app = { state, guardLowMacroGears, applyCadence, toggleWorkoutTimer, restoreSession, applyJump, stravaNewPart, lapFromRecords, jumpToBlock, shiftGear, currentTargetRpe, rpeDescription, getRideClockSec, getRideTotalSec, pausedSecondTick, updateCurveCache, getGraphScale, sameLoadGear, rampWattsAt, getActiveErgBlock, rpeNumberColor, toggleSprintMode, resumeErg, toggleErg, workoutSecondTick, getPlanRemainingSec, handleClickButtons, buildBlocksFromText, recordTelemetryTick, virtualSteadySpeedMps, nextVirtualSpeedMps, finalizeCurrentLap, buildFitBinary, upsertWorkout, workoutFileName, workoutNameFromFile, buildWorkoutBackup, parseWorkoutBackup, mergeWorkoutBackup, stravaActivityTitle, rampZoneSlices, guessWorkoutType, surveyFacts, defaultSurveyAnswers, buildSurveyText, sprintFaded, riseFacts, effortLength, logRpeRise, stravaDescription, stravaAuthorizeUrl, parseStravaCallback, stravaScopeOk, stravaDuplicateId, validStravaAppDetails, stravaRideUploaded, closeConfirm, startBackgroundInterval, setLinkUi, links, isAboveZone2, isHardNextSoon };\n${HOOK}`);
 
 // --- Sandbox with a tiny DOM stub (every getElementById returns null; the app is null-safe) ---
 let nowMs = 1000;
@@ -884,6 +884,24 @@ const misalignEm = (a, b) => Math.max(...columnsEm(a).map((x, i) => Math.abs(x -
   app.logRpeRise();
   check('RPE rise: not logged while paused', state.rpeRises.length, 1);
   state.parsedBlocks = []; state.laps = []; state.records = []; state.rpeRises = [];
+}
+
+// --- Next bar: pink for the last 15 s before a sprint or anything harder than zone 2 ---
+{
+  const pink = (b) => app.isAboveZone2({ duration: 300, targetWatts: 200, targetRpe: '', ...b });
+  check('Next bar pink: by RPE from 4.5 up', ['2', '3-4', '4', '4-5', '5', '6-7', '8-9'].map((targetRpe) => pink({ targetRpe })), [false, false, false, true, true, true, true]);
+  check('Next bar pink: sprints always', pink({ isSprint: true, targetRpe: '10', targetWatts: 840 }), true);
+  check('Next bar pink: ERG and no RPE go by watts (from 76% of 300 W FTP)',
+    [[true, 225], [true, 228], [false, 225], [false, 228]].map(([isErg, targetWatts]) => pink({ isErg, targetWatts })), [false, true, false, true]);
+  check('Next bar pink: a ramp counts when any part is above zone 2',
+    [[150, 210], [150, 270], [270, 150]].map(([rampStartWatts, targetWatts]) => pink({ isRamp: true, isErg: true, rampStartWatts, targetWatts })), [false, true, true]);
+  const left = state.blockTimeLeft;
+  const soon = (sec, b) => { state.blockTimeLeft = sec; return app.isHardNextSoon({ duration: 300, targetWatts: 200, ...b }); };
+  check('Next bar pink: only the last 15 s before a hard interval', [300, 16, 15, 1].map((sec) => soon(sec, { targetRpe: '8' })), [false, false, true, true]);
+  check('Next bar pink: only the last 15 s before a sprint', [16, 15].map((sec) => soon(sec, { isSprint: true, targetRpe: '10' })), [false, true]);
+  check('Next bar pink: never before an easy interval', soon(5, { targetRpe: '2' }), false);
+  state.blockTimeLeft = left;
+  check('Next bar pink: a free ride is not', pink({ isFree: true, targetRpe: '2', targetWatts: 150 }), false);
 }
 
 // --- Zone colours: RPE 3, 4 and 3-4 share Z2 green; RPE 5 is Z3 ---
