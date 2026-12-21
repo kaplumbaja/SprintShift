@@ -39,6 +39,8 @@ public struct RideState: Decodable, Sendable, Equatable {
         public var watts: Double
         public var description: String
         public var isSprint: Bool
+        /// Harder than zone 2, sprints included (missing from older pages)
+        public var isHard: Bool?
     }
 
     public struct Devices: Decodable, Sendable, Equatable {

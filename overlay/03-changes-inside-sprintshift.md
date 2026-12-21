@@ -36,7 +36,7 @@ window.SprintShiftOverlay = {
 | `target`: `kind` (`rpe` / `erg`), `rpe`, `rpeDescription`, `watts` | `currentTargetRpe`, `rpeDescription`, `rampWattsAt`, `ergWattsNow` |
 | `gear`, `power`, `cadence`, `hr` | `gear`, `getAvg3s()`, `liveCadence`, `liveHr` |
 | `ride`: `clockSec`, `totalSec` | `getRideClockSec()`, `getRideTotalSec()` |
-| `next`: `null` on the last interval, else `durationSec`, `kind`, `rpe`, `watts`, `description`, `isSprint` | `parsedBlocks[currentBlockIndex + 1]` (as the ride view's Next bar) |
+| `next`: `null` on the last interval, else `durationSec`, `kind`, `rpe`, `watts`, `description`, `isSprint`, `isHard` (above zone 2, sprints included) | `parsedBlocks[currentBlockIndex + 1]` (as the ride view's Next bar) |
 | `rpeRiseAvailable`, `rpeRiseLoggedAt` (record index of the latest press, for the 3 s green tick) | `rpeRiseAvailable()`, `rpeRises` |
 | `devices`: `trainer`, `click`, `hr` (connected or not) | the existing connection state |
 

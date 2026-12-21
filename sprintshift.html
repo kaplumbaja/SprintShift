@@ -7060,7 +7060,8 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
         rpe: next.isErg ? null : (next.targetRpe || null),
         watts: next.targetWatts,
         description: next.description,
-        isSprint: !!next.isSprint
+        isSprint: !!next.isSprint,
+        isHard: isAboveZone2(next)
       } : null,
       rpeRiseAvailable: rpeRiseAvailable(),
       rpeRiseLoggedAt: rises.length ? rises[rises.length - 1] : null,

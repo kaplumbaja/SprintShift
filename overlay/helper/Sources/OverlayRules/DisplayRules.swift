@@ -93,6 +93,7 @@ public enum DisplayRules {
     public static let countdownWarnSeconds = 10
     public static let newIntervalSeconds = 5
     public static let sprintSoonSeconds = 10
+    public static let hardSoonSeconds = 15
 
     public static func model(_ x: BarInputs, memory: inout RideMemory) -> BarModel {
         let s = x.state
@@ -195,6 +196,8 @@ public enum DisplayRules {
         }
         m.solid = attention || lastStretch || newInterval || tick || showButtons || lost.trainer || lost.hr || x.stale
         m.greenBorder = newInterval && !x.stale
+        let hardNext = s.next.map { $0.isHard ?? $0.isSprint } ?? false
+        m.pinkBorder = hardNext && lastStretch && left <= hardSoonSeconds && !m.greenBorder && !x.stale
         if x.stale { m.note = "SprintShift not responding" }
         return m
     }

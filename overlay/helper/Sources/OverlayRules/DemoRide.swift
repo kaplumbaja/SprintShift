@@ -49,7 +49,7 @@ public enum DemoRide {
             target: .init(kind: b.erg ? .erg : .rpe, rpe: b.rpe, rpeDescription: b.rpe.map(description) ?? "", watts: b.watts),
             gear: b.sprint ? 34 : 8, power: b.watts + wobble, cadence: b.sprint ? 112 : 88, hr: 131,
             ride: .init(clockSec: 2480 + rideSec, totalSec: 5400),
-            next: next.map { .init(durationSec: $0.sec, kind: $0.erg ? .erg : .rpe, rpe: $0.rpe, watts: $0.watts, description: $0.text, isSprint: $0.sprint) },
+            next: next.map { .init(durationSec: $0.sec, kind: $0.erg ? .erg : .rpe, rpe: $0.rpe, watts: $0.watts, description: $0.text, isSprint: $0.sprint, isHard: $0.sprint || $0.watts >= 228) },
             rpeRiseAvailable: rpeRise, rpeRiseLoggedAt: riseAt, devices: .init(trainer: true, click: true, hr: hrConnected))
     }
 }

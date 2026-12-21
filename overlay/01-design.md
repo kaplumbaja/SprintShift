@@ -38,6 +38,7 @@ state · Interval `mm:ss` `n/N` · Target RPE `x` `~W` · RPE description · Gea
 | More than 1:30 left | Faint: one line |
 | Last 1:30 | Solid: two lines |
 | Last 10 s | Solid, the countdown turns yellow |
+| Last 15 s before a sprint or any interval above zone 2 | Solid, pink border |
 | First 5 s of a new interval | Solid, green border and green target |
 | R pressed (button or shortcut) | Solid for 3 s |
 | Paused, Stopped, trainer or HR lost, End question, Finished | Solid until dealt with |

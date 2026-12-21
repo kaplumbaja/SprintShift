@@ -99,6 +99,25 @@ extension BarModel {
         #expect(bar(ride(left: 11, elapsed: 19, next: sprint)).secondText?.first == "NEXT")
     }
 
+    @Test func pinkBorderTheLast15SecondsBeforeAHardInterval() {
+        func next(hard: Bool?, sprint: Bool = false) -> RideState.Next {
+            .init(durationSec: 240, kind: .rpe, rpe: "8", watts: 350, description: "", isSprint: sprint, isHard: hard)
+        }
+        #expect(!bar(ride(left: 16, next: next(hard: true))).pinkBorder)
+        #expect(bar(ride(left: 15, next: next(hard: true))).pinkBorder)
+        #expect(bar(ride(left: 1, next: next(hard: true))).pinkBorder)
+        #expect(bar(ride(phase: .paused, left: 10, next: next(hard: true))).pinkBorder)
+        #expect(!bar(ride(left: 10, next: next(hard: false))).pinkBorder)
+        #expect(!bar(ride(left: 10, next: nil)).pinkBorder)
+        #expect(!bar(ride(left: 10, next: next(hard: true)), stale: true).pinkBorder)
+        // An older page doesn't say which intervals are hard: only sprints then
+        #expect(!bar(ride(left: 10, next: next(hard: nil))).pinkBorder)
+        #expect(bar(ride(left: 10, next: next(hard: nil, sprint: true))).pinkBorder)
+        // The green of a new interval comes first
+        let short = bar(ride(left: 8, elapsed: 2, next: next(hard: true)))
+        #expect(short.greenBorder && !short.pinkBorder)
+    }
+
     @Test func ergNext() {
         let erg = RideState.Next(durationSec: 480, kind: .erg, rpe: nil, watts: 315, description: "at 105% FTP erg", isSprint: false)
         #expect(bar(ride(left: 60, elapsed: 120, next: erg)).secondText == ["NEXT", "08:00 ERG 315 W", "at 105% FTP erg"])

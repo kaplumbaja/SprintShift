@@ -77,6 +77,8 @@ public struct BarModel: Sendable, Equatable {
     public var solid = false
     /// Green border: the first 5 s of a new interval.
     public var greenBorder = false
+    /// Pink border: the last 15 s before an interval harder than zone 2 (green wins).
+    public var pinkBorder = false
     /// "SprintShift not responding" while the last values are greyed out.
     public var note: String?
 

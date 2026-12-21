@@ -8,6 +8,7 @@ enum BarStyle {
     }
     static let background = color(0x0f172a)       // slate 900
     static let border = color(0x1e293b)           // slate 800
+    static let hardSoon = color(0xfb7185)         // rose 400: a hard interval is about to start
     static let divider = color(0x334155)          // slate 700
     static let faintOpacity = 0.88
     static let fontSize: CGFloat = 14
@@ -48,8 +49,12 @@ struct BarView: View {
             .fixedSize()
             .frame(minWidth: minWidth, alignment: .leading)
             .background(shape.fill(BarStyle.background.opacity(model.solid ? 1 : BarStyle.faintOpacity)))
-            .overlay(shape.strokeBorder(model.greenBorder ? BarStyle.color(.green) : BarStyle.border, lineWidth: model.greenBorder ? 2 : 1))
+            .overlay(shape.strokeBorder(borderColor, lineWidth: model.greenBorder || model.pinkBorder ? 2 : 1))
             .environment(\.colorScheme, .dark)
+    }
+
+    private var borderColor: Color {
+        model.greenBorder ? BarStyle.color(.green) : model.pinkBorder ? BarStyle.hardSoon : BarStyle.border
     }
 
     private var shape: UnevenRoundedRectangle {

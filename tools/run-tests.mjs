@@ -950,10 +950,10 @@ const misalignEm = (a, b) => Math.max(...columnsEm(a).map((x, i) => Math.abs(x -
   s = snap();
   check('Overlay ready, workout loaded: interval 1 of 4 waits at its start', [s.phase, s.interval], ['ready', { index: 0, count: 4, timeLeftSec: 120, elapsedSec: 0, isFree: false }]);
   check('Overlay: the nested fields have their keys', [plainKeys(s.target), plainKeys(s.ride), plainKeys(s.next)],
-    [['kind', 'rpe', 'rpeDescription', 'watts'], ['clockSec', 'totalSec'], ['durationSec', 'kind', 'rpe', 'watts', 'description', 'isSprint']]);
+    [['kind', 'rpe', 'rpeDescription', 'watts'], ['clockSec', 'totalSec'], ['durationSec', 'kind', 'rpe', 'watts', 'description', 'isSprint', 'isHard']]);
   check('Overlay: an RPE range target with the app\'s own wording', [s.target.kind, s.target.rpe, s.target.rpeDescription, s.target.watts],
     ['rpe', '3-4', app.rpeDescription('3-4'), state.parsedBlocks[0].targetWatts]);
-  check('Overlay: next is a sprint', [s.next.isSprint, s.next.durationSec, s.next.kind], [true, 10, 'rpe']);
+  check('Overlay: next is a sprint', [s.next.isSprint, s.next.isHard, s.next.durationSec, s.next.kind], [true, true, 10, 'rpe']);
   ov.run('pauseToggle'); // start, as the Start / Pause button
   check('Overlay: pauseToggle starts the ride', [state.workoutRunning, snap().phase], [true, 'riding']);
   tick(65);
