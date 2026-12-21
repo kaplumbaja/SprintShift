@@ -5,12 +5,10 @@
 From the agreed concept (chapters 1–6) to: the overlay hook live on github.io, the helper's code on GitHub, and a
 **SprintShift Overlay** app you can download from the repository's Releases page.
 
-**Who does what:**
-- **Claude** writes the code, the tests and the release setup.
-- **You** do the steps marked **🙋**:
-  - the decisions;
-  - the test rides;
-  - the yes to each merge and push.
+**Done by hand**, marked **🙋**:
+- the decisions;
+- the test rides;
+- the yes to each merge and push.
 
 **Safety rule throughout:**
 - `main` (and so github.io) changes only at the two marked merges, and only after you say yes.
@@ -45,7 +43,7 @@ Branch `fix/click-keepalive-background`. The code and tests are already done.
 
 The goal is to prove the hardest parts before building the rest.
 
-1. **🙋 Once, about 2 minutes:** create the self-signed "SprintShift Overlay Dev" certificate in Keychain Access. Claude gives the exact clicks.
+1. **🙋 Once, about 2 minutes:** create the self-signed "SprintShift Overlay Dev" certificate in Keychain Access.
 2. Create `overlay/helper/`:
    - the Swift package;
    - `build-app.sh` and `install.sh`;
@@ -93,7 +91,7 @@ With `sprintshift.html?demo` in Chrome and the helper running, go through the [c
 - Plan done;
 - a tab reload, a helper restart, and the error messages (Chrome setting off, permission off).
 
-**Done when** the whole checklist passes. Claude reports it with screenshots.
+**Done when** the whole checklist passes.
 
 ## Phase 6: 🙋 the real ride
 
