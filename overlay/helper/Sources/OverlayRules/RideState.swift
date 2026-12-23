@@ -64,6 +64,9 @@ public struct RideState: Decodable, Sendable, Equatable {
     public var devices: Devices
     /// SprintShift's ride view is open (missing from older pages)
     public var rideView: Bool?
+    /// The page can be seen: its tab is in front and its window is neither covered nor on another Space
+    /// (added by the bridge; missing when unknown)
+    public var pageVisible: Bool?
 
     /// A ride exists, or is about to: the bar has something to show.
     public var hasRide: Bool {

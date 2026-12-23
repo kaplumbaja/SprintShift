@@ -184,7 +184,7 @@ final class BarController {
                 spaceFixFailed = !fixed
             }
         } else if panel.isVisible {
-            overlayLog.notice("bar hidden (Chrome in front: \(self.chromeInFront), hidden by user: \(self.hiddenByUser))")
+            overlayLog.notice("bar hidden (Chrome in front: \(self.chromeInFront), SprintShift visible: \(self.status.state?.pageVisible ?? true), hidden by user: \(self.hiddenByUser))")
             panel.orderOut(nil)
             hover = HoverState()
             onChange()
@@ -262,13 +262,14 @@ final class BarController {
         setFrame(frame)
     }
 
-    /// The content changed size: grow away from the nearest screen edges.
+    /// The content changed size: grow away from the nearest screen edges, from the saved place,
+    /// so the bar comes back to the same spot after it was hidden.
     private func fitToContent() {
         // The bar keeps the widest it has been this ride: changing text never makes it narrower again
         if contentSize.width > host.minBarWidth { host.minBarWidth = contentSize.width }
         let size = contentSize
         guard size != panel.frame.size, let (screen, _) = screenAndID() else { return }
-        setFrame(Snapping.resized(panel.frame, to: size, zone: zone, on: screen.frame))
+        if dragStart == nil { placeOnScreen() } else { setFrame(Snapping.resized(panel.frame, to: size, zone: zone, on: screen.frame)) }
     }
 
     private func setFrame(_ f: CGRect) {

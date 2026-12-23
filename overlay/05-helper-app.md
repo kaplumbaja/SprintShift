@@ -140,16 +140,16 @@ HotKeys ────────────────────────
   - bottom edge: above the Dock and subtitles;
   - top left and top right corners.
 - **Saved per display** (`UserDefaults`, keyed by the display's ID) as a snap zone or a free position. If that display is gone, the bar uses the main screen's saved position, or the top edge.
-- **Growing:** the buttons and the second line always grow away from the nearest screen edge, so nothing moves under the mouse and nothing goes off screen.
+- **Growing:** the buttons and the second line always grow away from the nearest screen edge, so nothing moves under the mouse and nothing goes off screen. The saved place includes the bar's size, so the bar comes back to the same spot after it was hidden.
 
 ### FrontAppWatcher
 
 - Listens for `NSWorkspace` notifications about which app is active.
 - The bar shows when all of these hold:
   - a SprintShift tab has a ride (riding, paused, the end question, or the plan done);
-  - Chrome is not the frontmost app;
+  - SprintShift itself is not in front: Chrome is not the frontmost app, or its SprintShift page can't be seen (another tab, or another Space);
   - the user hasn't hidden it with ⌃⌥B.
-- It hides when Chrome comes to the front, so you're never looking at the bar and SprintShift at the same time.
+- It hides when SprintShift comes to the front, so you're never looking at the bar and SprintShift at the same time.
 
 ### Menu-bar item
 

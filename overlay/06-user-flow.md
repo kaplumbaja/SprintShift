@@ -42,7 +42,7 @@ If step 3 or 4 is missed, nothing breaks. The menu and the bar say which step is
 | Start | Presses Start in SprintShift | The helper sees a ride. The ⌃⌥ shortcuts become active |
 | Switch away | Opens a video, a browser or work, in full screen or not | Chrome is no longer in front → the bar appears where it was last placed on this screen |
 | Riding | Rides. Shifts with the Click. Optionally points at the bar for R / Pause / End, or uses ⌃⌥ shortcuts | The bar updates about 4×/s. It goes solid at 1:30 left, the countdown turns yellow for the last 10 s, and a new interval flashes green |
-| Glance at SprintShift | Clicks Chrome, or presses ⌃⌥V | The bar hides while Chrome is in front, and comes back when you leave Chrome again |
+| Glance at SprintShift | Clicks Chrome, or presses ⌃⌥V | The bar hides while SprintShift is in view, and comes back when you leave it, also for another Chrome tab |
 | End, from the bar | End → "End the ride? Yes" | The ride is paused and saved. Chrome comes to the front with SprintShift's own End dialog: end questions, Discard, .FIT, Strava ([chapter 3](03-changes-inside-sprintshift.md#ending-from-the-bar)) |
 | End, in SprintShift | Presses End in SprintShift, as today | The same as always. The bar isn't involved |
 | Plan done | (the workout ends by itself) | The bar shows **Plan done** with Keep riding / End. End brings up SprintShift's "Ride complete" question |

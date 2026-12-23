@@ -16,6 +16,16 @@ import Testing
         #expect(!shows(.connected(ride()), hidden: true))
     }
 
+    @Test func chromeInFrontHidesTheBarOnlyWhileSprintShiftIsVisible() {
+        var s = ride()
+        s.pageVisible = false                          // another tab, or SprintShift on another Space
+        #expect(shows(.connected(s), front: true))
+        #expect(!shows(.connected(s), front: true, hidden: true))
+        s.pageVisible = true
+        #expect(!shows(.connected(s), front: true))
+        #expect(shows(.connected(s)))                  // visible beside another app in front
+    }
+
     @Test func hiddenWithoutARide() {
         #expect(!shows(.connected(ride(phase: .ready))))
         #expect(!shows(.connected(ride(phase: .finished))))
@@ -71,7 +81,7 @@ import Testing
         var book = PlacementBook()
         book.save(CGRect(x: 1710 + 100, y: 200, width: 1090, height: 48), zone: .free, display: "ext", screen: second)
         let p = book.placement(for: "ext", main: "main")
-        #expect(p == SavedPlacement(zone: .free, x: 100, y: 200))
+        #expect(p == SavedPlacement(zone: .free, x: 100, y: 200, width: 1090, height: 48))
         #expect(PlacementBook.frame(size: size, placement: p, screen: second).0.origin == CGPoint(x: 1810, y: 200))
     }
 
@@ -88,6 +98,21 @@ import Testing
         let p = SavedPlacement(zone: .topRight, x: 620, y: 1059)
         let (f, _) = PlacementBook.frame(size: CGSize(width: 1310, height: 48), placement: p, screen: screen)
         #expect(f.maxX == 1710 && f.maxY == 1107)
+    }
+
+    @Test func theSameSizeAlwaysComesBackToTheSamePlace() {
+        // placed right of the middle, then wider during the ride: grows left, and is there again after hiding
+        var book = PlacementBook()
+        book.save(CGRect(x: 478, y: 140, width: 842, height: 80), zone: .bottom, display: "main", screen: screen)
+        let p = book.placement(for: "main", main: "main")
+        let wide = CGSize(width: 1158, height: 80)
+        #expect(PlacementBook.frame(size: wide, placement: p, screen: screen).0 == CGRect(x: 162, y: 140, width: 1158, height: 80))
+        #expect(PlacementBook.frame(size: CGSize(width: 842, height: 80), placement: p, screen: screen).0.minX == 478)
+    }
+
+    @Test func readsAPlaceSavedWithoutASize() throws {
+        let p = try JSONDecoder().decode(SavedPlacement.self, from: Data(#"{"zone":"free","x":100,"y":200}"#.utf8))
+        #expect(PlacementBook.frame(size: size, placement: p, screen: screen).0.origin == CGPoint(x: 100, y: 200))
     }
 
     @Test func chosenDisplay() {

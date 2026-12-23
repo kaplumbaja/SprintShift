@@ -12,7 +12,7 @@ final class BarPanel: NSPanel {
         collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .ignoresCycle]
         hidesOnDeactivate = false
         becomesKeyOnlyIfNeeded = true
-        isMovableByWindowBackground = true
+        isMovableByWindowBackground = false   // the bar's own drag moves it, snaps it and saves its place
         backgroundColor = .clear
         isOpaque = false
         hasShadow = true

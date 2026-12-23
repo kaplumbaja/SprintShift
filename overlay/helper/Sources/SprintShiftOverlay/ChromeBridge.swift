@@ -23,7 +23,7 @@ final class ChromeBridge: @unchecked Sendable {
             + "var r=d.getAttribute('\(key)');d.removeAttribute('\(key)');return r===null?'noscript':r})()"
     }
 
-    private static let readJS = inPage("JSON.stringify(o.state())")
+    private static let readJS = inPage("JSON.stringify(Object.assign({},o.state(),{pageVisible:document.visibilityState==='visible'}))")
 
     private static let source = """
     on listTabs()

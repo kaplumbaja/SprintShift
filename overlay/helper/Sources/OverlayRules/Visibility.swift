@@ -13,12 +13,14 @@ public struct VisibilityInputs: Sendable {
     }
 }
 
-/// When the bar is on screen: a ride exists, Chrome is not in front, and the user hasn't hidden it.
+/// When the bar is on screen: a ride exists, SprintShift itself is not in front, and the user hasn't hidden it.
+/// Chrome in front with another tab, or with SprintShift on another Space, doesn't hide the bar.
 public enum BarVisibility {
     public static func shows(_ x: VisibilityInputs) -> Bool {
         if x.hiddenByUser { return false }
         if x.demo { return true }
-        if x.chromeInFront { return false }   // never the bar and SprintShift at the same time
+        // Never the bar and SprintShift at the same time (unknown counts as visible)
+        if x.chromeInFront && x.status.state?.pageVisible != false { return false }
         switch x.status {
         case .connected(let s): return s.hasRide
         // Setup problems with a SprintShift tab open: say what to do, even before the first ride
