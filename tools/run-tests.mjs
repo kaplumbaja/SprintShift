@@ -15,7 +15,7 @@ const scripts = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => m
 let appJs = scripts[scripts.length - 1];
 const HOOK = '  if (document.readyState';
 if (!appJs.includes(HOOK)) throw new Error('Could not find the init hook in sprintshift.html');
-appJs = appJs.replace(HOOK, `  globalThis.__app = { state, guardLowMacroGears, applyCadence, toggleWorkoutTimer, restoreSession, applyJump, stravaNewPart, lapFromRecords, jumpToBlock, shiftGear, currentTargetRpe, rpeDescription, getRideClockSec, getRideTotalSec, pausedSecondTick, updateCurveCache, getGraphScale, sameLoadGear, rampWattsAt, getActiveErgBlock, rpeNumberColor, toggleSprintMode, resumeErg, toggleErg, workoutSecondTick, getPlanRemainingSec, handleClickButtons, buildBlocksFromText, recordTelemetryTick, virtualSteadySpeedMps, nextVirtualSpeedMps, finalizeCurrentLap, buildFitBinary, upsertWorkout, workoutFileName, workoutNameFromFile, buildWorkoutBackup, parseWorkoutBackup, mergeWorkoutBackup, stravaActivityTitle, rampZoneSlices, guessWorkoutType, surveyFacts, defaultSurveyAnswers, buildSurveyText, sprintFaded, riseFacts, effortLength, logRpeRise, stravaDescription, stravaAuthorizeUrl, parseStravaCallback, stravaScopeOk, stravaDuplicateId, validStravaAppDetails, stravaRideUploaded, closeConfirm, startBackgroundInterval, setLinkUi, links, isAboveZone2, isHardNextSoon };\n${HOOK}`);
+appJs = appJs.replace(HOOK, `  globalThis.__app = { state, guardLowMacroGears, applyCadence, toggleWorkoutTimer, restoreSession, applyJump, stravaNewPart, lapFromRecords, jumpToBlock, shiftGear, currentTargetRpe, rpeDescription, getRideClockSec, getRideTotalSec, pausedSecondTick, updateCurveCache, getGraphScale, sameLoadGear, rampWattsAt, getActiveErgBlock, rpeNumberColor, toggleSprintMode, resumeErg, toggleErg, workoutSecondTick, getPlanRemainingSec, handleClickButtons, buildBlocksFromText, recordTelemetryTick, virtualSteadySpeedMps, nextVirtualSpeedMps, finalizeCurrentLap, buildFitBinary, upsertWorkout, workoutFileName, workoutNameFromFile, buildWorkoutBackup, parseWorkoutBackup, mergeWorkoutBackup, stravaActivityTitle, rampZoneSlices, guessWorkoutType, surveyFacts, defaultSurveyAnswers, buildSurveyText, sprintFaded, riseLines, lapBlockInfo, effortLength, logRpeRise, stravaDescription, stravaAuthorizeUrl, parseStravaCallback, stravaScopeOk, stravaDuplicateId, validStravaAppDetails, stravaRideUploaded, closeConfirm, startBackgroundInterval, setLinkUi, links, isAboveZone2, isHardNextSoon };\n${HOOK}`);
 
 // --- Sandbox with a tiny DOM stub (every getElementById returns null; the app is null-safe) ---
 let nowMs = 1000;
@@ -810,22 +810,42 @@ const misalignEm = (a, b) => Math.max(...columnsEm(a).map((x, i) => Math.abs(x -
     'SIT · sprint average (peak)', 'Set 1: RPE 9 · 900 W (900)',
     `Set 2: ${facts.sprintSets[1].stats.power.avg} W (900)`, 'Carbs: 90 g', 'Next: longer warm-up']);
 
-  // RPE rises: 30 s before, bpm at the press, 1-5 min after, settled from heart rate
-  const recs = Array.from({ length: 700 }, (_, k) => ({ power: k < 400 ? 200 : 180, hr: k < 460 ? 140 + Math.floor(k / 100) : 150, cadence: 90 }));
-  check('Survey RPE rise: W, bpm, eased to and settled', app.riseFacts(recs, 399), { min: 7, watts: 200, bpm: 143, eased: 180, settled: 'yes' });
-  const climbing = recs.map((r, k) => ({ ...r, hr: 130 + Math.floor(k / 10) }));
-  check('Survey RPE rise: still climbing is not settled; too little after leaves eased and settled out', [app.riseFacts(climbing, 100).settled, app.riseFacts(recs, 690).eased, app.riseFacts(recs, 690).settled], ['no', null, null]);
-
-  const litFacts = { sprintSets: [], effortSets: [], effortLabel: '', ride: { power: null, hr: null, cad: null }, rises: [app.riseFacts(recs, 399), { min: 9, watts: 190, bpm: null, eased: null, settled: null }] };
+  // RPE rises: averages from the start of the main set (or interval) to the first press, then from press to press
+  const recs = Array.from({ length: 6000 }, (_, k) => ({ power: k < 3900 ? 212 : 200, hr: k < 3900 ? (k < 60 ? null : 141) : 146, cadence: 90 }));
+  const litFacts = app.surveyFacts([], recs, [3899, 3899, 5399], []);
   const lit = app.defaultSurveyAnswers('LIT', litFacts, null);
   Object.assign(lit, { rpe: [3], talk: 'yes', fuel: 130 });
-  check('Survey LIT: every RPE rise has its own line, missing parts left out', app.buildSurveyText(lit, litFacts).split('\n'), [
+  check('Survey LIT: each RPE rise has the time and averages since the start or the press before (no laps)', app.buildSurveyText(lit, litFacts).split('\n'), [
     'LIT', 'RPE: 3 · talk: yes',
-    'RPE rise 7 min: 200 W · 143 bpm · eased to 180 W · settled', 'RPE rise 9 min: 190 W', 'Carbs: 130 g']);
-  lit.removed[0] = true; lit.rpe = []; lit.talk = 'no';
-  check('Survey LIT: a removed rise is left out, talk test alone', app.buildSurveyText(lit, litFacts).split('\n').slice(1, 2), ['Talk: no']);
+    'RPE rise 1: after 65 min · avg 212 W · avg 141 bpm', 'RPE rise 2: 25 min later · avg 200 W · avg 146 bpm', 'Carbs: 130 g']);
+  const riseText = (records, idx, removed = [], laps = []) => app.riseLines(app.surveyFacts(laps, records, idx, []).rises, removed).map((l) => l && `${l.label}: ${l.text}`);
+  check('Survey RPE rise: three presses, each counted from the one before', riseText(recs, [599, 1199, 1799]).map((t) => t.split(' · ')[0]), ['RPE rise 1: after 10 min', 'RPE rise 2: 10 min later', 'RPE rise 3: 10 min later']);
+  check('Survey RPE rise: no heart rate leaves bpm out, under a minute in seconds', riseText(recs.map((r) => ({ ...r, hr: null })), [29]), ['RPE rise 1: after 30 s · avg 212 W']);
+  check('Survey RPE rise: leaving one out counts its stretch towards the next', riseText(recs, [3899, 5399], [true, false]), [null, 'RPE rise 1: after 90 min · avg 209 W · avg 142 bpm']);
+  // 10 min warm-up at 120 W, then 212 W, from 75 min on 200 W
+  const warm = recs.map((r, k) => ({ ...r, power: k < 600 ? 120 : k < 4500 ? 212 : 200, hr: k < 600 ? 110 : 141 }));
+  const lapsOf = (...l) => l.map(([section, firstRec, timerSec]) => ({ firstRec, timerSec, block: { section } }));
+  const planned = lapsOf(['WARM-UP', 0, 600], ['MAIN SET', 600, 5400]);
+  check('Survey RPE rise: the warm-up does not count for the first press', riseText(warm, [4499, 5399], [], planned), ['RPE rise 1: after 65 min · avg 212 W · avg 141 bpm', 'RPE rise 2: 15 min later · avg 200 W · avg 141 bpm']);
+  check('Survey RPE rise: no headings, counts from the start of the interval ridden', riseText(warm, [4499], [], lapsOf(['WARM-UP', 0, 600], ['WARM-UP', 600, 5400])), ['RPE rise 1: after 65 min · avg 212 W · avg 141 bpm']);
+  check('Survey RPE rise: a main set of several intervals counts from its first', riseText(warm, [4499], [], lapsOf(['WARM-UP', 0, 600], ['MAIN SET', 600, 1800], ['MAIN SET', 2400, 3600])), ['RPE rise 1: after 65 min · avg 212 W · avg 141 bpm']);
+  check('Survey RPE rise: after a press in the warm-up, the next leaves the warm-up out', riseText(warm, [299, 4499], [], planned), ['RPE rise 1: after 5 min · avg 120 W · avg 110 bpm', 'RPE rise 2: after 65 min · avg 212 W · avg 141 bpm']);
+  check('Survey RPE rise: a removed warm-up press does not bring the warm-up back', riseText(warm, [299, 4499], [true, false], planned), [null, 'RPE rise 1: after 65 min · avg 212 W · avg 141 bpm']);
+  // Opening ramps, from real workout texts: each interval ridden in full, R pressed at 75 min (warm-up 10 min)
+  const lapsFrom = (text) => { let at = 0; return app.buildBlocksFromText(text, 300).map((b) => { const l = { firstRec: at, timerSec: b.duration, block: app.lapBlockInfo(b) }; at += b.duration; return l; }); };
+  const firstMin = (text, idx = [4499]) => riseText(warm, idx, [], lapsFrom(text)).map((t) => t.split(' · ')[0].replace(/^.*: /, ''));
+  check('Survey RPE rise: an opening ramp to RPE 3 under "Main set" is a warm-up', firstMin('MAIN SET\n10 min build from RPE 1 to RPE 3\n90 min RPE 3'), ['after 65 min']);
+  check('Survey RPE rise: opening ramp, no headings, several LIT intervals: counts from the ramp\'s end', firstMin('10 min ramp to RPE 3-4\n30 min RPE 3\n60 min RPE 3'), ['after 65 min']);
+  check('Survey RPE rise: an opening ramp in watts is judged from the FTP', firstMin('MAIN SET\n10 min ramp from 100W to 200W\n90 min 200W'), ['after 65 min']);
+  check('Survey RPE rise: a stepped opening ramp is left out whole', firstMin('MAIN SET\n10 min ramp to RPE 4, every minute for 9 min, then every 15 s over the final minute\n90 min RPE 3'), ['after 65 min']);
+  check('Survey RPE rise: an opening ramp to threshold is not a warm-up, also when it is stepped', [
+    firstMin('MAIN SET\n10 min ramp to threshold\n90 min RPE 3'), firstMin('MAIN SET\n10 min ramp to threshold, every minute for 9 min, then every 15 s over the final minute\n90 min RPE 3')], [['after 75 min'], ['after 75 min']]);
+  check('Survey RPE rise: a ramp later in the main set counts', firstMin('MAIN SET\n30 min RPE 3\n10 min ramp from RPE 2 to RPE 4\n60 min RPE 3'), ['after 75 min']);
+  check('Survey RPE rise: after a press inside the opening ramp, the next counts from the ramp\'s end', firstMin('MAIN SET\n10 min build from RPE 1 to RPE 3\n90 min RPE 3', [299, 4499]), ['after 5 min', 'after 65 min']);
+  lit.removed[0] = true; lit.removed[1] = true; lit.rpe = []; lit.talk = 'no';
+  check('Survey LIT: removed rises are left out, talk test alone', app.buildSurveyText(lit, litFacts).split('\n'), ['LIT', 'Talk: no', 'Carbs: 130 g']);
 
-  const hitFacts = { sprintSets: [], effortSets: [{ stats: { power: { avg: 345, max: 400 }, hr: { avg: 162, max: 170 }, cad: { avg: 96, max: 100 } } }, { stats: { power: { avg: 338, max: 390 }, hr: { avg: 166, max: 172 }, cad: { avg: 93, max: 99 } } }], effortLabel: '40 s', ride: { power: null, hr: null, cad: null }, rises: [] };
+  const hitFacts = { sprintSets: [], effortSets: [{ stats: { power: { avg: 345, max: 400 }, hr: { avg: 162, max: 170 }, cad: { avg: 96, max: 100 } } }, { stats: { power: { avg: 338, max: 390 }, hr: { avg: 166, max: 172 }, cad: { avg: 93, max: 99 } } }], effortLabel: '40 s', ride: { power: null, hr: null, cad: null }, rises: { records: [], laps: [], at: [] } };
   const hit = app.defaultSurveyAnswers('HIT', hitFacts, null);
   hit.rpe = [8, 9];
   check('Survey HIT: RPE, effort power, HR and cadence per set', plain(app.buildSurveyText(hit, hitFacts).split('\n')), [

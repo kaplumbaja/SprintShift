@@ -4164,10 +4164,9 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
       h.push(`<div class="sv-row"><span class="sv-lab">Fuel, g carbohydrate</span>${surveyChip(false, 'data-sv="fuelstep" data-v="-10"', '&minus;10')}<span class="sv-val">${a.fuel ? `${a.fuel} g` : ''}</span>${surveyChip(false, 'data-sv="fuelstep" data-v="10"', '+10')}<span class="sv-div"></span>${FUEL_PRESETS.map((g) => surveyChip(a.fuel === g, `data-sv="fuel" data-v="${g}"`, g)).join('')}</div>`);
     }
     if (asked('rise')) {
-      facts.rises.forEach((r, i) => {
-        const vals = [`${r.min} min`, r.watts !== null ? `${r.watts} W` : '', r.bpm ? `${r.bpm} bpm` : ''].filter(Boolean).join(' · ') + (r.eased !== null ? ` &rarr; ${r.eased} W` : '');
-        const off = a.removed[i];
-        h.push(`<div class="sv-row"><span class="sv-lab">RPE rise ${i + 1}</span><span class="sv-box${off ? ' off' : ''}">${vals}</span>${off ? '' : `<span class="sv-note">settled</span>${['yes', 'no'].map((v) => surveyChip(a.settled[i] === v, `data-sv="settled" data-i="${i}" data-v="${v}"`, v === 'yes' ? 'Yes' : 'No')).join('')}`}${surveyChip(false, `data-sv="remove" data-i="${i}" title="${off ? 'Keep this RPE rise' : 'Leave this RPE rise out'}"`, off ? 'Undo' : '&times;')}</div>`);
+      riseLines(facts.rises, a.removed).forEach((line, i) => {
+        const off = !line;
+        h.push(`<div class="sv-row"><span class="sv-lab">${off ? 'RPE rise' : line.label}</span><span class="sv-box${off ? ' off' : ''}">${off ? 'left out' : line.text}</span>${surveyChip(false, `data-sv="remove" data-i="${i}" title="${off ? 'Keep this RPE rise' : 'Leave this RPE rise out'}"`, off ? 'Undo' : '&times;')}</div>`);
       });
     }
     if (asked('faded')) {
@@ -4222,7 +4221,6 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
         a.fuel = n > 0 ? n : null;
         break;
       }
-      case 'settled': a.settled[i] = toggle(a.settled[i], v); break;
       case 'remove': a.removed[i] = !a.removed[i]; break;
       case 'faded': a.faded[v] = !a.faded[v]; break;
       case 'data': a.data[v] = !a.data[v]; break;
@@ -5566,6 +5564,7 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
     return {
       name: b.description, plannedSec: b.isFree ? null : b.duration, targetRpe: b.targetRpe || null,
       targetWatts: b.targetWatts, isErg: !!b.isErg, isRamp: !!b.isRamp, rampStartWatts: b.rampStartWatts || null,
+      endRpe: blockRpeValue(b) !== null ? blockRpeValue(b) : rpeForMult(b.targetWatts / getFtp()), // watts only: from the FTP
       isSprint: !!b.isSprint, isFree: !!b.isFree, isVo2: !!b.isVo2, isMainRep: !!b.isMainRep,
       isRest: !!b.restFor || /^(?:spin easy|recovery|set recovery)\b/i.test(b.description || ''),
       section: b.section || '', setNo: set ? Number(set[1]) : null, setId: b.setId === undefined ? null : b.setId
@@ -6068,25 +6067,48 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
     return avg(powers.slice(third, 2 * third)) < first * 0.75 || avg(powers.slice(2 * third)) < first * 0.75;
   }
 
-  // Pure: what an RPE rise logged at sample i looks like in the data. W: the 30 s before;
-  // bpm: at the press; eased to: 1 to 5 min after; settled: heart rate stopped climbing then
-  function riseFacts(records, i) {
-    if (!(i >= 0 && i < records.length)) return null;
-    const avg = (a) => (a.length ? Math.round(a.reduce((x, v) => x + v, 0) / a.length) : null);
-    const before = records.slice(Math.max(0, i - 29), i + 1).map((r) => r.power);
-    let bpm = null;
-    for (let k = i; k >= Math.max(0, i - 10) && bpm === null; k--) if (records[k].hr) bpm = records[k].hr;
-    const after = records.slice(i + 60, i + 300);
-    const hrAfter = after.map((r) => r.hr).filter((v) => v);
-    let settled = null;
-    if (hrAfter.length >= 120) settled = avg(hrAfter.slice(-60)) - avg(hrAfter.slice(0, 60)) <= 3 ? 'yes' : 'no';
-    return {
-      min: Math.round((i + 1) / 60),
-      watts: avg(before),
-      bpm,
-      eased: after.length >= 30 ? avg(after.map((r) => r.power)) : null,
-      settled
-    };
+  // Pure: how many laps at the start of the ride are a warm-up ramp: a climb that ends at RPE 4 or
+  // less, whatever the workout calls it. A ramp ridden in parts is judged by where its last part ends.
+  function openingRampLaps(laps) {
+    const climbs = (b) => !!b && !b.isSprint && (b.isRamp ? b.rampStartWatts < b.targetWatts : /→/.test(b.targetRpe || ''));
+    let n = 0;
+    while (n < laps.length && climbs(laps[n].block)) n++;
+    return n && laps[n - 1].block.endRpe <= 4 ? n : 0;
+  }
+
+  // Pure: where the first RPE rise, logged at sample i, counts from. The warm-up is always easy and
+  // would pull the averages down, so: the start of the main set, or the end of an opening warm-up
+  // ramp. With neither before the press (a workout without headings has all its intervals under
+  // "WARM-UP"): the start of the interval being ridden.
+  function riseStart(laps, i) {
+    const ridden = laps.filter((l) => l.firstRec >= 0);
+    const ramp = openingRampLaps(ridden);
+    const after = ridden.slice(ramp).filter((l) => l.firstRec <= i);
+    const main = after.find((l) => l.block && l.block.section === 'MAIN SET') || (ramp ? after[0] : null);
+    const lap = main || ridden.filter((l) => l.firstRec <= i).pop();
+    return { at: lap ? lap.firstRec : 0, main: !!main };
+  }
+
+  // Pure: one text per logged RPE rise, null for one left out. The first counts from riseStart, the
+  // others from the press before: "RPE rise 1: after 65 min · avg 212 W · avg 141 bpm",
+  // "RPE rise 2: 25 min later · ..."
+  function riseLines({ records, laps, at }, removed) {
+    const avg = (a) => Math.round(a.reduce((x, v) => x + v, 0) / a.length);
+    let n = 0;
+    let prev = -1;
+    return at.map((i, k) => {
+      if (removed[k]) return null;
+      const start = riseStart(laps, i);
+      // After a press in the warm-up, the next one still leaves the rest of it out
+      const later = prev >= 0 && !(start.main && prev < start.at);
+      const part = records.slice(later ? prev + 1 : start.at, i + 1);
+      prev = i;
+      const time = part.length < 60 ? `${part.length} s` : `${Math.round(part.length / 60)} min`;
+      const parts = [later ? `${time} later` : `after ${time}`, `avg ${avg(part.map((r) => r.power))} W`];
+      const hrs = part.map((r) => r.hr).filter((v) => v);
+      if (hrs.length) parts.push(`avg ${avg(hrs)} bpm`);
+      return { label: `RPE rise ${++n}`, text: parts.join(' · ') };
+    });
   }
 
   // Pure: an effort length as written ("40 s", "4 min", "1:30 min")
@@ -6111,7 +6133,8 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
       effortSets: efforts.map((set) => ({ stats: lapStats(set) })),
       effortLabel: lengths.length === 1 ? effortLength(lengths[0]) : '',
       ride: recordStats(records),
-      rises: (riseIdx || []).map((i) => riseFacts(records, i)).filter(Boolean)
+      // Presses in the same second count once
+      rises: { records, laps, at: [...new Set(riseIdx || [])].filter((i) => i >= 0 && i < records.length) }
     };
   }
 
@@ -6139,7 +6162,7 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
     return {
       type: SURVEY_TYPES.includes(type) ? type : null,
       rpe: [], talk: null, fuel: null, next: '', faded,
-      settled: facts.rises.map((r) => r.settled), removed: facts.rises.map(() => false),
+      removed: facts.rises.at.map(() => false),
       data: { power: true, hr: true, cad: true, effort: true },
       ticks: t
     };
@@ -6278,15 +6301,7 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
       lines[lines.length - 1] = `RPE: ${lines[lines.length - 1].slice(4)}`;
     }
     if (on('rise')) {
-      facts.rises.forEach((r, i) => {
-        if (a.removed[i]) return;
-        const parts = [];
-        if (r.watts !== null) parts.push(`${r.watts} W`);
-        if (r.bpm) parts.push(`${r.bpm} bpm`);
-        if (r.eased !== null) parts.push(`eased to ${r.eased} W`);
-        if (a.settled[i]) parts.push(a.settled[i] === 'yes' ? 'settled' : 'not settled');
-        lines.push(`RPE rise ${r.min} min${parts.length ? `: ${parts.join(' · ')}` : ''}`);
-      });
+      riseLines(facts.rises, a.removed).forEach((line) => { if (line) lines.push(`${line.label}: ${line.text}`); });
     }
     // Whole-ride numbers (LIT and unspecified rides)
     if (!sit && type !== 'HIT') {
