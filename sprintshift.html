@@ -4779,6 +4779,20 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
     state.endMark = null;
   }
 
+  // Continue after the plan: the last interval's lap ends at the mark. Returns the seconds recorded
+  // since then (while the question was open), which belong to the free ride's lap.
+  function closeLapAtEndMark() {
+    const m = state.endMark;
+    if (!m || !m.lapN || state.currentLapRecords.length < m.lapN) return [];
+    const after = state.currentLapRecords.splice(m.lapN);
+    const lap = currentLapSoFar(m.endMs);
+    lap.firstRec = m.n - m.lapN;
+    state.laps.push(lap);
+    state.currentLapRecords = [];
+    state.currentLapStartMs = m.endMs;
+    return after;
+  }
+
   // Back to the ride as it was at the mark; from here on nothing more is recorded
   function cutRideToEndMark() {
     const m = state.endMark;
@@ -4801,6 +4815,11 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
       section: 'EXTRA', duration: sec, description: 'Free ride', targetWatts: Math.round(getFtp() * 0.5),
       targetRpe: '2', isErg: false, zone: 'easy', isSprint: false, isRamp: false, isFree: true
     };
+  }
+
+  // Starting over: the plan is the workout as written again, without the free ride added to the last ride
+  function removeFreeRide() {
+    state.parsedBlocks = state.parsedBlocks.filter((b) => !b.isFree);
   }
 
   // Discard ride (from the End questions): asks again, then throws the ride away. No goes back.
@@ -4832,10 +4851,12 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
   function keepRiding() {
     if (!state.endPrompt || state.workoutFinished) return;
     state.endPrompt = false;
+    const sinceEnd = closeLapAtEndMark();
     releaseRideEnd();
     state.parsedBlocks.push(makeFreeRideBlock());
     renderTimeline();
     jumpToBlock(state.parsedBlocks.length - 1);
+    state.currentLapRecords = sinceEnd;
     renderPowerGraph();
     state.jumpGraceSec = 0;
     if (state.inSprintMode) setSprintState(false);
@@ -4871,6 +4892,7 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
     // Restarting after a completed workout begins again at block 1 (recording continues).
     if (state.workoutFinished || (state.blockTimeLeft <= 0 && state.currentBlockIndex === state.parsedBlocks.length - 1)) {
       state.workoutFinished = false;
+      removeFreeRide();
       jumpToBlock(0);
     }
 
@@ -4961,6 +4983,7 @@ Easy Zone 2 riding for the rest of the hour.</textarea>
     updateRecBadge();
     if (state.inSprintMode) setSprintState(false);
     setStartButton('start');
+    removeFreeRide();
     jumpToBlock(0);
     log('Workout timer & .FIT activity buffer reset.');
   }
